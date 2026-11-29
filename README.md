@@ -95,3 +95,14 @@ clover-consultancy-fullstack/
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 Runs automated tests against the Flask app using an isolated temporary SQLite database.
+
+---
+
+## 5. Deploy Live on Render (Full-Stack)
+
+This repository includes `render.yaml`, `Procfile`, and `gunicorn` in `requirements.txt`.
+
+1. Go to [render.com](https://render.com) and sign in with GitHub.
+2. Click **New +** → **Blueprint** (or **Web Service**) and connect `rafiulalif29/clover-consultancy`.
+3. Render automatically reads `render.yaml` (`buildCommand: pip install -r requirements.txt`, `startCommand: gunicorn "app:create_app()" --bind 0.0.0.0:$PORT --workers 1 --threads 4`).
+4. Click **Apply** / **Deploy** — your full-stack site (static pages, REST API, SQLite database, Client Portal, and Admin Panel) will be live at `https://<your-service>.onrender.com`.
