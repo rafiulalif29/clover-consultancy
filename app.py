@@ -328,7 +328,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         body.setdefault("companySize", c["companySize"])
         body.setdefault("location", c["location"])
 
-        errors, data = validate_contact(body, require_message=True)
+        errors, data = validate_contact(body, require_message=True, require_plan=True)
         if errors:
             return jsonify({"ok": False, "error": next(iter(errors.values())), "errors": errors}), 400
         if not data["title"]:
@@ -438,7 +438,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             status = str(body["status"]).strip().lower()
             if status not in VALID_MESSAGE_STATUSES:
                 return (
-                    jsonify({"ok": False, "error": "Status must be 'new', 'in_progress', 'scheduled', or 'resolved'."}),
+                    jsonify({"ok": False, "error": "Status must be 'new', 'in_progress', 'scheduled', 'resolved', or 'cancelled'."}),
                     400,
                 )
 

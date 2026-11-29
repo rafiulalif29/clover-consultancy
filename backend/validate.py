@@ -3,7 +3,7 @@
 import re
 
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
-VALID_MESSAGE_STATUSES = {"new", "in_progress", "scheduled", "resolved"}
+VALID_MESSAGE_STATUSES = {"new", "in_progress", "scheduled", "resolved", "cancelled"}
 VALID_PAYMENT_STATUSES = {"unpaid", "partial", "paid"}
 VALID_PAYMENT_METHODS = [
     "bKash",
@@ -125,7 +125,7 @@ def validate_password_pair(body: dict) -> dict[str, str]:
     return errors
 
 
-def validate_contact(body, require_message: bool = False) -> tuple[dict[str, str], dict[str, str]]:
+def validate_contact(body, require_message: bool = False, require_plan: bool = False) -> tuple[dict[str, str], dict[str, str]]:
     """Validate contact form or customer consultation booking payload."""
     b = body if isinstance(body, dict) else {}
     errors: dict[str, str] = {}
@@ -144,6 +144,8 @@ def validate_contact(body, require_message: bool = False) -> tuple[dict[str, str
         errors["message"] = "Please provide at least a brief summary (5+ characters)."
 
     plan = clean_str(b.get("plan"), 80)
+    if require_plan and not plan:
+        errors["plan"] = "Please select a consultation package."
     total_amount = resolve_plan_price(plan)
     paid_amount = parse_amount(b.get("paidAmount"), 0.0)
     if paid_amount is None:

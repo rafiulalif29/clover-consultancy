@@ -180,6 +180,7 @@
     .status-in_progress { background: #fff1db; color: #8c5500; }
     .status-scheduled { background: #e3f2fd; color: #125699; }
     .status-resolved { background: #e2f5e1; color: #1f5c1b; }
+    .status-cancelled { background: #fde8e6; color: #9e2218; }
 
     .advisor-note {
       background: #f5f2fd;
@@ -383,6 +384,7 @@
             <option value="in_progress">In Progress</option>
             <option value="scheduled">Scheduled</option>
             <option value="resolved">Resolved</option>
+            <option value="cancelled">Cancelled</option>
           </select>
         </div>
         <div class="item-list" id="consultationsList"></div>
@@ -424,9 +426,9 @@
               </select>
             </div>
             <div class="field field--select field--full">
-              <label for="b-plan">Preferred Plan / Package</label>
-              <select id="b-plan" name="plan">
-                <option value="">Recommend a plan during consultation</option>
+              <label for="b-plan">Preferred Plan / Package*</label>
+              <select id="b-plan" name="plan" required>
+                <option value="">Select a package..</option>
                 <option>Growth Sprint ($1,950/mo)</option>
                 <option>Scale Partner ($4,800/mo)</option>
                 <option>Enterprise Advisory ($9,500+/mo)</option>
@@ -915,6 +917,11 @@
       el("bookForm").addEventListener("submit", function (e) {
         e.preventDefault();
         showStatus("bookStatus", "", false);
+        if (!el("b-plan").value) {
+          showStatus("bookStatus", "Please select a consultation package.", true);
+          el("b-plan").focus();
+          return;
+        }
         var btn = el("bookSubmit");
         btn.disabled = true;
         api("/api/customer/consultations", {

@@ -198,6 +198,18 @@ class CloverApiTests(unittest.TestCase):
         # Customer cannot access admin routes
         self.assertEqual(self.client.get("/api/admin/messages").status_code, 401)
 
+        # Booking without package is rejected
+        no_plan = self.client.post(
+            "/api/customer/consultations",
+            json={
+                "title": "Missing Package",
+                "interest": "Digital Transformation",
+                "message": "Trying to book without choosing a package.",
+            },
+        )
+        self.assertEqual(no_plan.status_code, 400)
+        self.assertIn("plan", no_plan.get_json()["errors"])
+
         # Customer books a new consultation with a selected plan (unpaid initially)
         book = self.client.post(
             "/api/customer/consultations",
@@ -314,6 +326,17 @@ class CloverApiTests(unittest.TestCase):
         updated_item = [i for i in dash_after["consultations"] if i["id"] == created_id][0]
         self.assertEqual(updated_item["status"], "scheduled")
         self.assertEqual(updated_item["adminNote"], "Confirmed for Dec 15 at 10:00 AM.")
+
+        # Admin cancels the scheduled consultation
+        cancel_res = admin_client.patch(
+            f"/api/admin/messages/{created_id}",
+            json={"status": "cancelled"},
+        )
+        self.assertEqual(cancel_res.status_code, 200)
+        self.assertEqual(cancel_res.get_json()["item"]["status"], "cancelled")
+        dash_cancelled = self.client.get("/api/customer/dashboard").get_json()
+        self.assertEqual(dash_cancelled["stats"]["scheduled"], 0)
+        self.assertEqual(dash_cancelled["stats"]["cancelled"], 1)
 
         # Customer updates profile & password
         prof = self.client.patch(

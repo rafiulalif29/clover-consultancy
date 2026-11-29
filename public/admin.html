@@ -269,6 +269,7 @@
     .status-in_progress { background: #fff1db; color: #8c5500; }
     .status-scheduled { background: #e3f2fd; color: #125699; }
     .status-resolved { background: #e2f5e1; color: #1f5c1b; }
+    .status-cancelled { background: #fde8e6; color: #9e2218; }
     .note-box {
       display: flex;
       gap: 8px;
@@ -505,6 +506,7 @@
               <option value="in_progress">In Progress</option>
               <option value="scheduled">Scheduled</option>
               <option value="resolved">Resolved</option>
+              <option value="cancelled">Cancelled</option>
             </select>
           </div>
           <div class="item-list" id="messagesList"></div>
@@ -704,7 +706,7 @@
 
           var select = document.createElement("select");
           select.setAttribute("aria-label", "Message status");
-          [["new", "New"], ["in_progress", "In Progress"], ["scheduled", "Scheduled"], ["resolved", "Resolved"]].forEach(function (opt) {
+          [["new", "New"], ["in_progress", "In Progress"], ["scheduled", "Scheduled"], ["resolved", "Resolved"], ["cancelled", "Cancelled"]].forEach(function (opt) {
             var o = document.createElement("option");
             o.value = opt[0];
             o.textContent = opt[1];
@@ -717,6 +719,21 @@
               .catch(function (e) { showDashErr(e.message); });
           });
 
+          right.appendChild(badge);
+          right.appendChild(select);
+
+          if (m.status === "scheduled" || (m.preferredDate && m.status !== "cancelled" && m.status !== "resolved")) {
+            var cancelSchedBtn = createNode("button", "btn-danger-link", "Cancel Schedule");
+            cancelSchedBtn.type = "button";
+            cancelSchedBtn.addEventListener("click", function () {
+              if (!confirm("Cancel scheduled consultation for " + m.email + "?")) return;
+              api("/api/admin/messages/" + m.id, { method: "PATCH", body: { status: "cancelled" } })
+                .then(function () { notifyRealtime(); return loadDashboard(); })
+                .catch(function (e) { showDashErr(e.message); });
+            });
+            right.appendChild(cancelSchedBtn);
+          }
+
           var delBtn = createNode("button", "btn-danger-link", "Delete");
           delBtn.type = "button";
           delBtn.addEventListener("click", function () {
@@ -726,8 +743,6 @@
               .catch(function (e) { showDashErr(e.message); });
           });
 
-          right.appendChild(badge);
-          right.appendChild(select);
           right.appendChild(delBtn);
           top.appendChild(left);
           top.appendChild(right);

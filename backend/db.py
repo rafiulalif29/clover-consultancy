@@ -705,11 +705,12 @@ class Database:
             msg_prog = conn.execute("SELECT COUNT(*) FROM messages WHERE status = 'in_progress'").fetchone()[0]
             msg_sched = conn.execute("SELECT COUNT(*) FROM messages WHERE status = 'scheduled'").fetchone()[0]
             msg_res = conn.execute("SELECT COUNT(*) FROM messages WHERE status = 'resolved'").fetchone()[0]
+            msg_canc = conn.execute("SELECT COUNT(*) FROM messages WHERE status = 'cancelled'").fetchone()[0]
             sub_total = conn.execute("SELECT COUNT(*) FROM subscribers").fetchone()[0]
             adm_total = conn.execute("SELECT COUNT(*) FROM admins").fetchone()[0]
             cust_total = conn.execute("SELECT COUNT(*) FROM customers").fetchone()[0]
             billing_row = conn.execute(
-                "SELECT COALESCE(SUM(total_amount), 0) AS t, COALESCE(SUM(paid_amount), 0) AS p FROM messages"
+                "SELECT COALESCE(SUM(total_amount), 0) AS t, COALESCE(SUM(paid_amount), 0) AS p FROM messages WHERE status != 'cancelled'"
             ).fetchone()
         billing_total = round(float(billing_row["t"] or 0.0), 2)
         billing_paid = round(float(billing_row["p"] or 0.0), 2)
@@ -720,6 +721,7 @@ class Database:
             "messagesInProgress": msg_prog,
             "messagesScheduled": msg_sched,
             "messagesResolved": msg_res,
+            "messagesCancelled": msg_canc,
             "subscribersTotal": sub_total,
             "adminsTotal": adm_total,
             "customersTotal": cust_total,
@@ -737,7 +739,7 @@ class Database:
             billing_row = conn.execute(
                 """
                 SELECT COALESCE(SUM(total_amount), 0) AS t, COALESCE(SUM(paid_amount), 0) AS p
-                FROM messages WHERE customer_id = ? OR email = ?
+                FROM messages WHERE (customer_id = ? OR email = ?) AND status != 'cancelled'
                 """,
                 (customer_id, customer_email),
             ).fetchone()
@@ -752,6 +754,7 @@ class Database:
             "inProgress": counts.get("in_progress", 0),
             "scheduled": counts.get("scheduled", 0),
             "resolved": counts.get("resolved", 0),
+            "cancelled": counts.get("cancelled", 0),
             "active": counts.get("new", 0) + counts.get("in_progress", 0) + counts.get("scheduled", 0),
             "billingTotal": billing_total,
             "billingPaid": billing_paid,
@@ -762,13 +765,18 @@ class Database:
         """Return a lightweight fingerprint representing current admin-visible DB state."""
         with self._connect() as conn:
             m = conn.execute(
-                "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(updated_at), ''), COALESCE(SUM(total_amount), 0), COALESCE(SUM(paid_amount), 0) FROM messages"
+                """
+                SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(updated_at), ''),
+                       COALESCE(SUM(total_amount), 0), COALESCE(SUM(paid_amount), 0),
+                       COALESCE(GROUP_CONCAT(status), '')
+                FROM messages
+                """
             ).fetchone()
             s = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM subscribers").fetchone()
             c = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM customers").fetchone()
             a = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM admins").fetchone()
             b = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM blog_posts").fetchone()
-        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}|s:{s[0]}:{s[1]}|c:{c[0]}:{c[1]}|a:{a[0]}:{a[1]}|b:{b[0]}:{b[1]}"
+        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}:{m[5]}|s:{s[0]}:{s[1]}|c:{c[0]}:{c[1]}|a:{a[0]}:{a[1]}|b:{b[0]}:{b[1]}"
 
     def get_customer_sync_version(self, customer_id: int, customer_email: str) -> str:
         """Return a lightweight fingerprint representing a customer's consultations and profile."""
@@ -776,7 +784,8 @@ class Database:
             m = conn.execute(
                 """
                 SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(updated_at), ''),
-                       COALESCE(SUM(total_amount), 0), COALESCE(SUM(paid_amount), 0)
+                       COALESCE(SUM(total_amount), 0), COALESCE(SUM(paid_amount), 0),
+                       COALESCE(GROUP_CONCAT(status), '')
                 FROM messages WHERE customer_id = ? OR email = ?
                 """,
                 (customer_id, customer_email),
@@ -786,7 +795,7 @@ class Database:
                 (customer_id,),
             ).fetchone()
         prof = "|".join(u) if u else ""
-        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}|u:{prof}"
+        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}:{m[5]}|u:{prof}"
 
     # ---- Public CMS Content (Services, Case Studies, Blog) ----------------
     @staticmethod
