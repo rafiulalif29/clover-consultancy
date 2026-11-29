@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service Details — Clover Consultancy</title>
+  <meta name="description" content="Detailed service overview, deliverables, and consultation booking from Clover Consultancy.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23746ddf' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M18.9 8 5.1 16M5.1 8l13.8 8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="services">
+  <div data-component="header"></div>
+
+  <main>
+    <section class="hero hero--sub">
+      <div class="container">
+        <span class="pill">Our Services</span>
+        <h1 id="svcTitle">Business Strategy &amp; <em>Planning</em></h1>
+        <p class="lead" id="svcLead">Navigate complexity with confidence and build actionable roadmaps that align your team.</p>
+      </div>
+    </section>
+
+    <section class="section--tight" style="padding-top:10px">
+      <div class="container">
+        <div class="sd-img"><img id="svcHeroImg" src="assets/img/sd-hero.jpg" alt="Consultants analysing charts with a client"></div>
+        <div class="sd-layout">
+          <article class="prose" id="svcProse">
+            <div id="svcSections"></div>
+            <div class="img-pair"><img src="assets/img/sd-1.jpg" alt="Team workshop" loading="lazy"><img src="assets/img/sd-2.jpg" alt="Planning session" loading="lazy"></div>
+            <h4>Transformative Results From Our Senior Leadership</h4>
+            <div class="quote-card" id="svcQuote"></div>
+            <div class="sd-actions">
+              <a class="btn btn--grad btn--lg" id="svcBookBtn" href="contact.html">Book A Consultation <i data-i="cursor"></i></a>
+              <a class="btn btn--white btn--lg" href="services.html">View All Services <i data-i="arrow-up-right"></i></a>
+            </div>
+          </article>
+          <aside class="sd-aside">
+            <h4>Get Started Today</h4>
+            <p>Transform how your business operates and scales.</p>
+            <ul class="check-list" id="svcHighlights"></ul>
+            <a class="btn btn--grad" id="svcAsideBtn" href="contact.html">Book a Call <i data-i="cursor"></i></a>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <div data-component="cta"></div>
+  </main>
+
+  <div data-component="footer"></div>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      var slug = new URLSearchParams(location.search).get("slug") || "business-strategy-planning";
+      var base = (window.Clover && window.Clover.apiBase) || "";
+      fetch(base + "/api/content/services/" + encodeURIComponent(slug))
+        .then(function (r) { if (!r.ok) throw new Error("Not found"); return r.json(); })
+        .then(function (res) {
+          var s = res.item;
+          document.title = s.title + " — Clover Consultancy";
+          var titleEl = document.getElementById("svcTitle");
+          var words = s.title.split(" ");
+          var last = words.pop();
+          titleEl.textContent = words.join(" ") + " ";
+          var em = document.createElement("em");
+          em.textContent = last;
+          titleEl.appendChild(em);
+
+          document.getElementById("svcLead").textContent = s.shortDesc;
+          var heroImg = document.getElementById("svcHeroImg");
+          heroImg.src = s.heroImage || s.image;
+          heroImg.alt = s.title;
+
+          var secBox = document.getElementById("svcSections");
+          secBox.textContent = "";
+          var leadH = document.createElement("h4");
+          leadH.style.fontSize = "16px";
+          leadH.textContent = "How We Deliver " + s.title;
+          secBox.appendChild(leadH);
+          var leadP = document.createElement("p");
+          leadP.textContent = s.shortDesc;
+          secBox.appendChild(leadP);
+
+          (s.sections || []).forEach(function (pair) {
+            var h = document.createElement("h4");
+            h.textContent = pair[0];
+            var p = document.createElement("p");
+            p.textContent = pair[1];
+            secBox.appendChild(h);
+            secBox.appendChild(p);
+          });
+
+          var qBox = document.getElementById("svcQuote");
+          qBox.textContent = '"' + s.quote + '"';
+          var strong = document.createElement("strong");
+          strong.textContent = "— " + s.quoteAuthor;
+          qBox.appendChild(strong);
+
+          var hlBox = document.getElementById("svcHighlights");
+          hlBox.textContent = "";
+          (s.highlights || []).forEach(function (item) {
+            var li = document.createElement("li");
+            var ico = document.createElement("span");
+            ico.className = "ico";
+            ico.innerHTML = window.Clover.icon("check");
+            li.appendChild(ico);
+            li.appendChild(document.createTextNode(item));
+            hlBox.appendChild(li);
+          });
+
+          var bookHref = "contact.html?service=" + encodeURIComponent(s.title);
+          document.getElementById("svcBookBtn").href = bookHref;
+          document.getElementById("svcAsideBtn").href = bookHref;
+        })
+        .catch(function () {
+          document.getElementById("svcTitle").textContent = "Service Not Found";
+        });
+    })();
+  </script>
+</body>
+</html>

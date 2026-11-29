@@ -1,0 +1,746 @@
+"""SQLite persistence layer for Clover Consultancy."""
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sqlite3
+
+from backend.seed_content import BLOG_POSTS_SEED, CASE_STUDIES_SEED, SERVICES_SEED
+
+
+def utc_now_iso() -> str:
+    """Return current UTC timestamp in ISO-8601 format with Z suffix."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _row_to_message(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "customerId": row["customer_id"],
+        "title": row["title"],
+        "name": row["name"],
+        "email": row["email"],
+        "phone": row["phone"],
+        "company": row["company"],
+        "companySize": row["company_size"],
+        "location": row["location"],
+        "interest": row["interest"],
+        "preferredDate": row["preferred_date"],
+        "message": row["message"],
+        "status": row["status"],
+        "adminNote": row["admin_note"],
+        "updatedAt": row["updated_at"],
+        "createdAt": row["created_at"],
+    }
+
+
+def _row_to_subscriber(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "email": row["email"],
+        "createdAt": row["created_at"],
+    }
+
+
+def _row_to_admin_safe(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "email": row["email"],
+        "role": row["role"],
+        "createdAt": row["created_at"],
+        "lastLoginAt": row["last_login_at"],
+    }
+
+
+def _row_to_customer_safe(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "email": row["email"],
+        "phone": row["phone"],
+        "company": row["company"],
+        "companySize": row["company_size"],
+        "location": row["location"],
+        "createdAt": row["created_at"],
+        "lastLoginAt": row["last_login_at"],
+    }
+
+
+_ACCOUNT_CONFIG = {
+    "admin": {
+        "table": "admins",
+        "session_table": "admin_sessions",
+        "fk_col": "admin_id",
+        "row_mapper": _row_to_admin_safe,
+    },
+    "customer": {
+        "table": "customers",
+        "session_table": "customer_sessions",
+        "fk_col": "customer_id",
+        "row_mapper": _row_to_customer_safe,
+    },
+}
+
+
+class Database:
+    """SQLite wrapper for inquiries, subscribers, admins, customers, and sessions."""
+
+    def __init__(self, db_path: str):
+        self.db_path = db_path
+        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        self.init_db()
+
+    @contextmanager
+    def _connect(self):
+        conn = sqlite3.connect(self.db_path, timeout=10.0)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def _ensure_column(self, conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+    def init_db(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS admins (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'admin',
+                    created_at TEXT NOT NULL,
+                    last_login_at TEXT
+                );
+
+                CREATE TABLE IF NOT EXISTS admin_sessions (
+                    token_hash TEXT PRIMARY KEY,
+                    admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS customers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    phone TEXT NOT NULL DEFAULT '',
+                    company TEXT NOT NULL DEFAULT '',
+                    company_size TEXT NOT NULL DEFAULT '',
+                    location TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    last_login_at TEXT
+                );
+
+                CREATE TABLE IF NOT EXISTS customer_sessions (
+                    token_hash TEXT PRIMARY KEY,
+                    customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+                    title TEXT NOT NULL DEFAULT '',
+                    name TEXT NOT NULL DEFAULT '',
+                    email TEXT NOT NULL,
+                    phone TEXT NOT NULL DEFAULT '',
+                    company TEXT NOT NULL DEFAULT '',
+                    company_size TEXT NOT NULL DEFAULT '',
+                    location TEXT NOT NULL DEFAULT '',
+                    interest TEXT NOT NULL DEFAULT '',
+                    preferred_date TEXT NOT NULL DEFAULT '',
+                    message TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'new',
+                    admin_note TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS subscribers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    email TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS services (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    slug TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    short_desc TEXT NOT NULL,
+                    image TEXT NOT NULL,
+                    hero_image TEXT NOT NULL,
+                    highlights_json TEXT NOT NULL,
+                    sections_json TEXT NOT NULL,
+                    quote TEXT NOT NULL,
+                    quote_author TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS case_studies (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    slug TEXT NOT NULL UNIQUE,
+                    client TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    year TEXT NOT NULL,
+                    location TEXT NOT NULL,
+                    services TEXT NOT NULL,
+                    duration TEXT NOT NULL,
+                    image TEXT NOT NULL,
+                    hero_image TEXT NOT NULL,
+                    challenge TEXT NOT NULL,
+                    approach TEXT NOT NULL,
+                    stats_json TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS blog_posts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    slug TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    excerpt TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    author TEXT NOT NULL,
+                    read_time TEXT NOT NULL,
+                    published_at TEXT NOT NULL,
+                    image TEXT NOT NULL,
+                    body TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+            # Migrate existing databases created before customer portal support
+            self._ensure_column(conn, "messages", "customer_id", "INTEGER REFERENCES customers(id) ON DELETE SET NULL")
+            self._ensure_column(conn, "messages", "title", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "messages", "preferred_date", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "messages", "admin_note", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "messages", "updated_at", "TEXT")
+            self._seed_content(conn)
+
+    def _seed_content(self, conn: sqlite3.Connection) -> None:
+        if conn.execute("SELECT COUNT(*) FROM services").fetchone()[0] == 0:
+            for s in SERVICES_SEED:
+                conn.execute(
+                    """
+                    INSERT INTO services (
+                        slug, title, short_desc, image, hero_image,
+                        highlights_json, sections_json, quote, quote_author
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        s["slug"],
+                        s["title"],
+                        s["short_desc"],
+                        s["image"],
+                        s["hero_image"],
+                        json.dumps(s["highlights"]),
+                        json.dumps(s["sections"]),
+                        s["quote"],
+                        s["quote_author"],
+                    ),
+                )
+
+        if conn.execute("SELECT COUNT(*) FROM case_studies").fetchone()[0] == 0:
+            for c in CASE_STUDIES_SEED:
+                conn.execute(
+                    """
+                    INSERT INTO case_studies (
+                        slug, client, title, summary, category, year, location,
+                        services, duration, image, hero_image, challenge, approach, stats_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        c["slug"],
+                        c["client"],
+                        c["title"],
+                        c["summary"],
+                        c["category"],
+                        c["year"],
+                        c["location"],
+                        c["services"],
+                        c["duration"],
+                        c["image"],
+                        c["hero_image"],
+                        c["challenge"],
+                        c["approach"],
+                        json.dumps(c["stats"]),
+                    ),
+                )
+
+        if conn.execute("SELECT COUNT(*) FROM blog_posts").fetchone()[0] == 0:
+            created = utc_now_iso()
+            for b in BLOG_POSTS_SEED:
+                conn.execute(
+                    """
+                    INSERT INTO blog_posts (
+                        slug, title, excerpt, category, author,
+                        read_time, published_at, image, body, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        b["slug"],
+                        b["title"],
+                        b["excerpt"],
+                        b["category"],
+                        b["author"],
+                        b["read_time"],
+                        b["published_at"],
+                        b["image"],
+                        b["body"],
+                        created,
+                    ),
+                )
+
+    # ---- Messages / Consultations -----------------------------------------
+    def add_message(self, data: dict, customer_id: int | None = None) -> dict:
+        created_at = utc_now_iso()
+        with self._connect() as conn:
+            resolved_cid = customer_id
+            if resolved_cid is None and data.get("email"):
+                cust = conn.execute("SELECT id FROM customers WHERE email = ?", (data["email"],)).fetchone()
+                if cust:
+                    resolved_cid = cust["id"]
+            cur = conn.execute(
+                """
+                INSERT INTO messages (
+                    customer_id, title, name, email, phone, company, company_size,
+                    location, interest, preferred_date, message, status, admin_note,
+                    updated_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)
+                """,
+                (
+                    resolved_cid,
+                    data.get("title", ""),
+                    data.get("name", ""),
+                    data.get("email", ""),
+                    data.get("phone", ""),
+                    data.get("company", ""),
+                    data.get("companySize", ""),
+                    data.get("location", ""),
+                    data.get("interest", ""),
+                    data.get("preferredDate", ""),
+                    data.get("message", ""),
+                    created_at,
+                    created_at,
+                ),
+            )
+            row = conn.execute("SELECT * FROM messages WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return _row_to_message(row)
+
+    def list_messages(
+        self,
+        status: str | None = None,
+        query: str | None = None,
+        customer_id: int | None = None,
+        customer_email: str | None = None,
+    ) -> list[dict]:
+        clauses = []
+        params: list = []
+        if customer_id is not None and customer_email:
+            clauses.append("(customer_id = ? OR email = ?)")
+            params.extend([customer_id, customer_email])
+        elif customer_id is not None:
+            clauses.append("customer_id = ?")
+            params.append(customer_id)
+
+        if status and status != "all":
+            clauses.append("status = ?")
+            params.append(status)
+        if query:
+            like = f"%{query.strip()}%"
+            clauses.append(
+                "(title LIKE ? OR name LIKE ? OR email LIKE ? OR company LIKE ? OR message LIKE ? OR interest LIKE ?)"
+            )
+            params.extend([like, like, like, like, like, like])
+
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        sql = f"SELECT * FROM messages {where} ORDER BY id DESC"
+        with self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+            return [_row_to_message(r) for r in rows]
+
+    def update_message(self, msg_id: int, status: str | None = None, admin_note: str | None = None) -> dict | None:
+        updates = []
+        params: list = []
+        if status is not None:
+            updates.append("status = ?")
+            params.append(status)
+        if admin_note is not None:
+            updates.append("admin_note = ?")
+            params.append(admin_note)
+        if not updates:
+            return None
+        updates.append("updated_at = ?")
+        params.append(utc_now_iso())
+        params.append(msg_id)
+        with self._connect() as conn:
+            cur = conn.execute(f"UPDATE messages SET {', '.join(updates)} WHERE id = ?", params)
+            if cur.rowcount == 0:
+                return None
+            row = conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone()
+            return _row_to_message(row)
+
+    def delete_message(self, msg_id: int, customer_id: int | None = None, customer_email: str | None = None) -> bool:
+        with self._connect() as conn:
+            if customer_id is not None:
+                cur = conn.execute(
+                    "DELETE FROM messages WHERE id = ? AND (customer_id = ? OR email = ?)",
+                    (msg_id, customer_id, customer_email or ""),
+                )
+            else:
+                cur = conn.execute("DELETE FROM messages WHERE id = ?", (msg_id,))
+            return cur.rowcount > 0
+
+    # ---- Subscribers ------------------------------------------------------
+    def add_subscriber(self, email: str) -> tuple[bool, dict]:
+        with self._connect() as conn:
+            existing = conn.execute("SELECT * FROM subscribers WHERE email = ?", (email,)).fetchone()
+            if existing:
+                return False, _row_to_subscriber(existing)
+            created_at = utc_now_iso()
+            cur = conn.execute(
+                "INSERT INTO subscribers (email, created_at) VALUES (?, ?)",
+                (email, created_at),
+            )
+            row = conn.execute("SELECT * FROM subscribers WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return True, _row_to_subscriber(row)
+
+    def list_subscribers(self, query: str | None = None) -> list[dict]:
+        params: list[str] = []
+        where = ""
+        if query:
+            where = "WHERE email LIKE ?"
+            params.append(f"%{query.strip()}%")
+        with self._connect() as conn:
+            rows = conn.execute(f"SELECT * FROM subscribers {where} ORDER BY id DESC", params).fetchall()
+            return [_row_to_subscriber(r) for r in rows]
+
+    def delete_subscriber(self, sub_id: int) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM subscribers WHERE id = ?", (sub_id,))
+            return cur.rowcount > 0
+
+    # ---- Admins & Customers (shared account/session helpers) --------------
+    def create_admin(self, name: str, email: str, password_hash: str) -> dict:
+        created_at = utc_now_iso()
+        with self._connect() as conn:
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO admins (name, email, password_hash, role, created_at, last_login_at)
+                    VALUES (?, ?, ?, 'admin', ?, ?)
+                    """,
+                    (name, email, password_hash, created_at, created_at),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("An admin account with this email already exists.") from exc
+            row = conn.execute("SELECT * FROM admins WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return _row_to_admin_safe(row)
+
+    def create_customer(
+        self,
+        name: str,
+        email: str,
+        password_hash: str,
+        phone: str = "",
+        company: str = "",
+        company_size: str = "",
+        location: str = "",
+    ) -> dict:
+        created_at = utc_now_iso()
+        with self._connect() as conn:
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO customers (
+                        name, email, password_hash, phone, company,
+                        company_size, location, created_at, last_login_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (name, email, password_hash, phone, company, company_size, location, created_at, created_at),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("A customer account with this email already exists.") from exc
+            customer_id = cur.lastrowid
+            # Link any prior contact inquiries submitted with this email to the new account
+            conn.execute(
+                "UPDATE messages SET customer_id = ? WHERE email = ? AND customer_id IS NULL",
+                (customer_id, email),
+            )
+            row = conn.execute("SELECT * FROM customers WHERE id = ?", (customer_id,)).fetchone()
+            return _row_to_customer_safe(row)
+
+    def get_account_by_email(self, kind: str, email: str) -> dict | None:
+        cfg = _ACCOUNT_CONFIG[kind]
+        with self._connect() as conn:
+            row = conn.execute(f"SELECT * FROM {cfg['table']} WHERE email = ?", (email,)).fetchone()
+            return dict(row) if row else None
+
+    def get_account_by_id(self, kind: str, account_id: int) -> dict | None:
+        cfg = _ACCOUNT_CONFIG[kind]
+        with self._connect() as conn:
+            row = conn.execute(f"SELECT * FROM {cfg['table']} WHERE id = ?", (account_id,)).fetchone()
+            return dict(row) if row else None
+
+    def list_accounts(self, kind: str, query: str | None = None) -> list[dict]:
+        cfg = _ACCOUNT_CONFIG[kind]
+        params: list[str] = []
+        where = ""
+        if query:
+            like = f"%{query.strip()}%"
+            if kind == "customer":
+                where = "WHERE name LIKE ? OR email LIKE ? OR company LIKE ?"
+                params.extend([like, like, like])
+            else:
+                where = "WHERE name LIKE ? OR email LIKE ?"
+                params.extend([like, like])
+        with self._connect() as conn:
+            rows = conn.execute(f"SELECT * FROM {cfg['table']} {where} ORDER BY id DESC", params).fetchall()
+            return [cfg["row_mapper"](r) for r in rows]
+
+    def touch_login(self, kind: str, account_id: int) -> None:
+        cfg = _ACCOUNT_CONFIG[kind]
+        with self._connect() as conn:
+            conn.execute(f"UPDATE {cfg['table']} SET last_login_at = ? WHERE id = ?", (utc_now_iso(), account_id))
+
+    def update_customer_profile(self, customer_id: int, data: dict) -> dict | None:
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE customers
+                SET name = ?, phone = ?, company = ?, company_size = ?, location = ?
+                WHERE id = ?
+                """,
+                (
+                    data["name"],
+                    data["phone"],
+                    data["company"],
+                    data["companySize"],
+                    data["location"],
+                    customer_id,
+                ),
+            )
+            if cur.rowcount == 0:
+                return None
+            row = conn.execute("SELECT * FROM customers WHERE id = ?", (customer_id,)).fetchone()
+            return _row_to_customer_safe(row)
+
+    def update_customer_password(self, customer_id: int, password_hash: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE customers SET password_hash = ? WHERE id = ?", (password_hash, customer_id))
+
+    def create_session(self, kind: str, token_hash: str, account_id: int, expires_at: str) -> None:
+        cfg = _ACCOUNT_CONFIG[kind]
+        with self._connect() as conn:
+            conn.execute(
+                f"""
+                INSERT INTO {cfg['session_table']} (token_hash, {cfg['fk_col']}, created_at, expires_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (token_hash, account_id, utc_now_iso(), expires_at),
+            )
+
+    def get_session_account(self, kind: str, token_hash: str) -> dict | None:
+        cfg = _ACCOUNT_CONFIG[kind]
+        now = utc_now_iso()
+        with self._connect() as conn:
+            conn.execute(f"DELETE FROM {cfg['session_table']} WHERE expires_at <= ?", (now,))
+            row = conn.execute(
+                f"""
+                SELECT u.*
+                FROM {cfg['session_table']} s
+                JOIN {cfg['table']} u ON u.id = s.{cfg['fk_col']}
+                WHERE s.token_hash = ? AND s.expires_at > ?
+                """,
+                (token_hash, now),
+            ).fetchone()
+            return cfg["row_mapper"](row) if row else None
+
+    def delete_session(self, kind: str, token_hash: str) -> None:
+        cfg = _ACCOUNT_CONFIG[kind]
+        with self._connect() as conn:
+            conn.execute(f"DELETE FROM {cfg['session_table']} WHERE token_hash = ?", (token_hash,))
+
+    # ---- Stats ------------------------------------------------------------
+    def get_stats(self) -> dict:
+        with self._connect() as conn:
+            msg_total = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+            msg_new = conn.execute("SELECT COUNT(*) FROM messages WHERE status = 'new'").fetchone()[0]
+            msg_prog = conn.execute("SELECT COUNT(*) FROM messages WHERE status = 'in_progress'").fetchone()[0]
+            msg_sched = conn.execute("SELECT COUNT(*) FROM messages WHERE status = 'scheduled'").fetchone()[0]
+            msg_res = conn.execute("SELECT COUNT(*) FROM messages WHERE status = 'resolved'").fetchone()[0]
+            sub_total = conn.execute("SELECT COUNT(*) FROM subscribers").fetchone()[0]
+            adm_total = conn.execute("SELECT COUNT(*) FROM admins").fetchone()[0]
+            cust_total = conn.execute("SELECT COUNT(*) FROM customers").fetchone()[0]
+        return {
+            "messagesTotal": msg_total,
+            "messagesNew": msg_new,
+            "messagesInProgress": msg_prog,
+            "messagesScheduled": msg_sched,
+            "messagesResolved": msg_res,
+            "subscribersTotal": sub_total,
+            "adminsTotal": adm_total,
+            "customersTotal": cust_total,
+        }
+
+    def get_customer_stats(self, customer_id: int, customer_email: str) -> dict:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT status, COUNT(*) AS cnt FROM messages WHERE customer_id = ? OR email = ? GROUP BY status",
+                (customer_id, customer_email),
+            ).fetchall()
+        counts = {r["status"]: r["cnt"] for r in rows}
+        total = sum(counts.values())
+        return {
+            "total": total,
+            "new": counts.get("new", 0),
+            "inProgress": counts.get("in_progress", 0),
+            "scheduled": counts.get("scheduled", 0),
+            "resolved": counts.get("resolved", 0),
+            "active": counts.get("new", 0) + counts.get("in_progress", 0) + counts.get("scheduled", 0),
+        }
+
+    # ---- Public CMS Content (Services, Case Studies, Blog) ----------------
+    @staticmethod
+    def _row_to_service(row: sqlite3.Row) -> dict:
+        return {
+            "id": row["id"],
+            "slug": row["slug"],
+            "title": row["title"],
+            "shortDesc": row["short_desc"],
+            "image": row["image"],
+            "heroImage": row["hero_image"],
+            "highlights": json.loads(row["highlights_json"]),
+            "sections": json.loads(row["sections_json"]),
+            "quote": row["quote"],
+            "quoteAuthor": row["quote_author"],
+        }
+
+    @staticmethod
+    def _row_to_case_study(row: sqlite3.Row) -> dict:
+        return {
+            "id": row["id"],
+            "slug": row["slug"],
+            "client": row["client"],
+            "title": row["title"],
+            "summary": row["summary"],
+            "category": row["category"],
+            "year": row["year"],
+            "location": row["location"],
+            "services": row["services"],
+            "duration": row["duration"],
+            "image": row["image"],
+            "heroImage": row["hero_image"],
+            "challenge": row["challenge"],
+            "approach": row["approach"],
+            "stats": json.loads(row["stats_json"]),
+        }
+
+    @staticmethod
+    def _row_to_blog_post(row: sqlite3.Row) -> dict:
+        return {
+            "id": row["id"],
+            "slug": row["slug"],
+            "title": row["title"],
+            "excerpt": row["excerpt"],
+            "category": row["category"],
+            "author": row["author"],
+            "readTime": row["read_time"],
+            "publishedAt": row["published_at"],
+            "image": row["image"],
+            "body": row["body"],
+            "createdAt": row["created_at"],
+        }
+
+    def list_services(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM services ORDER BY id ASC").fetchall()
+            return [self._row_to_service(r) for r in rows]
+
+    def get_service(self, slug: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM services WHERE slug = ?", (slug,)).fetchone()
+            return self._row_to_service(row) if row else None
+
+    def list_case_studies(self, category: str | None = None) -> list[dict]:
+        params: list[str] = []
+        where = ""
+        if category and category != "all":
+            where = "WHERE category = ?"
+            params.append(category)
+        with self._connect() as conn:
+            rows = conn.execute(f"SELECT * FROM case_studies {where} ORDER BY id ASC", params).fetchall()
+            return [self._row_to_case_study(r) for r in rows]
+
+    def get_case_study(self, slug: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM case_studies WHERE slug = ?", (slug,)).fetchone()
+            return self._row_to_case_study(row) if row else None
+
+    def list_blog_posts(self, category: str | None = None, query: str | None = None) -> list[dict]:
+        clauses = []
+        params: list[str] = []
+        if category and category != "all":
+            clauses.append("category = ?")
+            params.append(category)
+        if query:
+            like = f"%{query.strip()}%"
+            clauses.append("(title LIKE ? OR excerpt LIKE ? OR body LIKE ? OR author LIKE ?)")
+            params.extend([like, like, like, like])
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        with self._connect() as conn:
+            rows = conn.execute(f"SELECT * FROM blog_posts {where} ORDER BY id DESC", params).fetchall()
+            return [self._row_to_blog_post(r) for r in rows]
+
+    def get_blog_post(self, slug: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM blog_posts WHERE slug = ?", (slug,)).fetchone()
+            return self._row_to_blog_post(row) if row else None
+
+    def create_blog_post(self, data: dict) -> dict:
+        created = utc_now_iso()
+        with self._connect() as conn:
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO blog_posts (
+                        slug, title, excerpt, category, author,
+                        read_time, published_at, image, body, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        data["slug"],
+                        data["title"],
+                        data["excerpt"],
+                        data["category"],
+                        data["author"],
+                        data["readTime"],
+                        data["publishedAt"],
+                        data["image"],
+                        data["body"],
+                        created,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("A blog post with this slug already exists.") from exc
+            row = conn.execute("SELECT * FROM blog_posts WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return self._row_to_blog_post(row)
+
+    def delete_blog_post(self, post_id: int) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM blog_posts WHERE id = ?", (post_id,))
+            return cur.rowcount > 0

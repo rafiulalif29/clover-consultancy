@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Services — Clover Consultancy</title>
+  <meta name="description" content="Business strategy, marketing consulting, growth optimization, digital transformation, organizational alignment, and financial advisory from Clover Consultancy.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23746ddf' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M18.9 8 5.1 16M5.1 8l13.8 8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="services">
+  <div data-component="header"></div>
+
+  <main>
+    <section class="hero hero--sub">
+      <div class="container">
+        <span class="pill">Our Services</span>
+        <h1>Services That Drive Real, <em>Measurable Results</em></h1>
+        <p class="lead">Tailored strategies designed to solve your biggest business challenges and unlock sustainable growth. Every engagement is customized to your industry dynamics and measurable targets.</p>
+        <div class="hero__actions"><a class="btn btn--grad btn--lg" href="#service-list">Explore Our Services <i data-i="cursor"></i></a></div>
+      </div>
+    </section>
+
+    <section class="section--tight" id="service-list" style="padding-bottom:20px">
+      <div class="container">
+        <div class="service-list" id="servicesContainer"></div>
+      </div>
+    </section>
+
+    <div data-component="cta"></div>
+  </main>
+
+  <div data-component="footer"></div>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      var box = document.getElementById("servicesContainer");
+      var base = (window.Clover && window.Clover.apiBase) || "";
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+      fetch(base + "/api/content/services")
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          box.textContent = "";
+          (res.items || []).forEach(function (svc) {
+            var row = el("article", "service-row");
+
+            var imgWrap = el("div", "service-row__img");
+            var img = document.createElement("img");
+            img.src = svc.image;
+            img.alt = svc.title;
+            img.loading = "lazy";
+            var link = el("a", "glass-btn", "Learn More ");
+            link.href = "service-detail.html?slug=" + encodeURIComponent(svc.slug);
+            link.insertAdjacentHTML("beforeend", window.Clover.icon("arrow-up-right"));
+            imgWrap.appendChild(img);
+            imgWrap.appendChild(link);
+
+            var body = el("div", "service-row__body");
+            body.appendChild(el("h3", "", svc.title));
+            body.appendChild(el("p", "", svc.shortDesc));
+            body.appendChild(el("h4", "", "What's Included"));
+            var ul = el("ul", "check-list");
+            (svc.highlights || []).forEach(function (h) {
+              var li = document.createElement("li");
+              var ico = el("span", "ico");
+              ico.innerHTML = window.Clover.icon("arrow-up-right");
+              li.appendChild(ico);
+              li.appendChild(document.createTextNode(h));
+              ul.appendChild(li);
+            });
+            body.appendChild(ul);
+
+            row.appendChild(imgWrap);
+            row.appendChild(body);
+            box.appendChild(row);
+          });
+        })
+        .catch(function () {
+          box.textContent = "Unable to load services right now.";
+        });
+    })();
+  </script>
+</body>
+</html>

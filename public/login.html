@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Client Portal — Clover Consultancy</title>
+  <meta name="description" content="Sign in or register for your Clover Consultancy client portal to book consultations and track strategy projects.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23746ddf' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M18.9 8 5.1 16M5.1 8l13.8 8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .portal-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #fff;
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 18px;
+      border: 1px solid var(--line);
+    }
+    .portal-tabs button {
+      border: 0;
+      background: transparent;
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+      transition: background .2s, color .2s, box-shadow .2s;
+    }
+    .portal-tabs button.is-active {
+      background: var(--dark);
+      color: #fff;
+    }
+    .pw-wrap { position: relative; }
+    .pw-wrap input { padding-right: 64px; }
+    .pw-toggle {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: var(--gray);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-soft);
+    }
+    .portal-form[hidden] { display: none; }
+    .portal-subnote { margin-top: 14px; font-size: 12px; color: var(--muted); text-align: center; }
+    .portal-subnote a { color: var(--purple); text-decoration: underline; }
+  </style>
+</head>
+<body data-page="portal">
+  <div data-component="header"></div>
+
+  <main>
+    <section class="hero hero--sub">
+      <div class="container">
+        <span class="pill">Client Portal</span>
+        <h1>Access Your Growth <em>Strategy Hub</em></h1>
+        <p class="lead">Sign in to book consultation sessions, track active engagements, read direct advisor updates, and manage your company profile.</p>
+      </div>
+    </section>
+
+    <section class="section--tight" style="padding-top:20px; padding-bottom:90px;">
+      <div class="container">
+        <div class="contact-split">
+          <div class="contact-side">
+            <div class="contact-side__top">
+              <span class="avatar-stack"><img src="assets/img/av-1.jpg" alt=""><img src="assets/img/av-2.jpg" alt=""><img src="assets/img/av-3.jpg" alt=""><img src="assets/img/av-4.jpg" alt=""><img src="assets/img/av-5.jpg" alt=""></span>
+              200+ businesses in portal
+            </div>
+            <ul class="check-list">
+              <li><span class="ico"><i data-i="check"></i></span>Track inquiry &amp; consultation statuses live</li>
+              <li><span class="ico"><i data-i="check"></i></span>Receive direct advisor notes &amp; action plans</li>
+              <li><span class="ico"><i data-i="check"></i></span>Book new strategy &amp; marketing sessions anytime</li>
+              <li><span class="ico"><i data-i="check"></i></span>Automatic sync with past contact form inquiries</li>
+              <li><span class="ico"><i data-i="check"></i></span>Protected account with encrypted password storage</li>
+            </ul>
+            <div class="stat-grid">
+              <div class="stat-box c-lilac"><strong>24h</strong><span>Average advisor response</span></div>
+              <div class="stat-box c-salmon"><strong>1-on-1</strong><span>Dedicated strategy team</span></div>
+              <div class="stat-box c-green"><strong>99.9%</strong><span>Client portal uptime</span></div>
+              <div class="stat-box c-peri"><strong>4.9/5</strong><span>Client satisfaction score</span></div>
+            </div>
+          </div>
+
+          <div class="form-card">
+            <div class="portal-tabs" role="tablist" aria-label="Customer authentication mode">
+              <button type="button" id="tabLogin" class="is-active" role="tab" aria-selected="true">Sign In</button>
+              <button type="button" id="tabRegister" role="tab" aria-selected="false">Create Account</button>
+            </div>
+
+            <form class="portal-form" id="custLoginForm" novalidate>
+              <h3>Welcome back</h3>
+              <div class="form-grid" style="margin-top:16px;">
+                <div class="field field--full">
+                  <label for="cl-email">Email Address*</label>
+                  <input id="cl-email" name="email" type="email" placeholder="you@company.com" autocomplete="email" required>
+                </div>
+                <div class="field field--full">
+                  <label for="cl-password">Password*</label>
+                  <div class="pw-wrap">
+                    <input id="cl-password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+                    <button class="pw-toggle" type="button" data-toggle-pw="cl-password">Show</button>
+                  </div>
+                </div>
+              </div>
+              <button class="btn btn--grad btn--full" type="submit" id="clSubmit">Sign In to Dashboard</button>
+              <div class="form-status" id="clStatus" role="status"></div>
+            </form>
+
+            <form class="portal-form" id="custRegisterForm" hidden novalidate>
+              <h3>Create your client account</h3>
+              <div class="form-grid" style="margin-top:16px;">
+                <div class="field field--full">
+                  <label for="cr-name">Full Name*</label>
+                  <input id="cr-name" name="name" type="text" placeholder="Enter your full name" autocomplete="name" required>
+                </div>
+                <div class="field field--full">
+                  <label for="cr-email">Work Email*</label>
+                  <input id="cr-email" name="email" type="email" placeholder="you@company.com" autocomplete="email" required>
+                </div>
+                <div class="field">
+                  <label for="cr-company">Company Name</label>
+                  <input id="cr-company" name="company" type="text" placeholder="Company name" autocomplete="organization">
+                </div>
+                <div class="field">
+                  <label for="cr-phone">Phone Number</label>
+                  <input id="cr-phone" name="phone" type="tel" placeholder="+880 ..." autocomplete="tel">
+                </div>
+                <div class="field">
+                  <label for="cr-password">Password*</label>
+                  <div class="pw-wrap">
+                    <input id="cr-password" name="password" type="password" placeholder="Min 8 characters" autocomplete="new-password" required>
+                    <button class="pw-toggle" type="button" data-toggle-pw="cr-password">Show</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="cr-confirm">Confirm Password*</label>
+                  <div class="pw-wrap">
+                    <input id="cr-confirm" name="confirmPassword" type="password" placeholder="Repeat password" autocomplete="new-password" required>
+                    <button class="pw-toggle" type="button" data-toggle-pw="cr-confirm">Show</button>
+                  </div>
+                </div>
+              </div>
+              <button class="btn btn--grad btn--full" type="submit" id="crSubmit">Create Account &amp; Continue</button>
+              <div class="form-status" id="crStatus" role="status"></div>
+            </form>
+
+            <p class="portal-subnote">Are you a Clover staff member? <a href="admin.html">Go to Admin Panel</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div data-component="footer"></div>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var BASE = location.protocol === "file:" ? "http://localhost:3000" : "";
+      var TOKEN_KEY = "clover_customer_token";
+
+      function el(id) { return document.getElementById(id); }
+
+      function switchTab(mode) {
+        var isLogin = mode === "login";
+        el("tabLogin").classList.toggle("is-active", isLogin);
+        el("tabRegister").classList.toggle("is-active", !isLogin);
+        el("tabLogin").setAttribute("aria-selected", String(isLogin));
+        el("tabRegister").setAttribute("aria-selected", String(!isLogin));
+        el("custLoginForm").hidden = !isLogin;
+        el("custRegisterForm").hidden = isLogin;
+      }
+
+      function showStatus(id, text, isErr) {
+        var box = el(id);
+        box.textContent = text;
+        box.classList.toggle("error", !!isErr);
+        box.classList.toggle("show", !!text);
+      }
+
+      function requestJSON(path, opts) {
+        var o = opts || {};
+        var headers = Object.assign({ "Content-Type": "application/json" }, o.headers || {});
+        var token = sessionStorage.getItem(TOKEN_KEY) || "";
+        if (token) headers["Authorization"] = "Bearer " + token;
+        return fetch(BASE + path, {
+          method: o.method || "GET",
+          credentials: "include",
+          headers: headers,
+          body: o.body ? JSON.stringify(o.body) : undefined
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            if (!r.ok) throw new Error(b.error || "Request failed");
+            return b;
+          });
+        });
+      }
+
+      el("tabLogin").addEventListener("click", function () { switchTab("login"); });
+      el("tabRegister").addEventListener("click", function () { switchTab("register"); });
+
+      if (new URLSearchParams(location.search).get("tab") === "register") {
+        switchTab("register");
+      }
+
+      document.querySelectorAll("[data-toggle-pw]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var input = el(btn.getAttribute("data-toggle-pw"));
+          var show = input.type === "password";
+          input.type = show ? "text" : "password";
+          btn.textContent = show ? "Hide" : "Show";
+        });
+      });
+
+      el("custLoginForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        showStatus("clStatus", "", false);
+        var btn = el("clSubmit");
+        btn.disabled = true;
+        requestJSON("/api/customer/login", {
+          method: "POST",
+          body: {
+            email: el("cl-email").value.trim(),
+            password: el("cl-password").value
+          }
+        }).then(function (res) {
+          if (res.token) sessionStorage.setItem(TOKEN_KEY, res.token);
+          location.href = "dashboard.html";
+        }).catch(function (err) {
+          showStatus("clStatus", err.message === "Failed to fetch" ? "Cannot reach the server." : err.message, true);
+        }).then(function () { btn.disabled = false; });
+      });
+
+      el("custRegisterForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        showStatus("crStatus", "", false);
+        var btn = el("crSubmit");
+        btn.disabled = true;
+        requestJSON("/api/customer/register", {
+          method: "POST",
+          body: {
+            name: el("cr-name").value.trim(),
+            email: el("cr-email").value.trim(),
+            company: el("cr-company").value.trim(),
+            phone: el("cr-phone").value.trim(),
+            password: el("cr-password").value,
+            confirmPassword: el("cr-confirm").value
+          }
+        }).then(function (res) {
+          if (res.token) sessionStorage.setItem(TOKEN_KEY, res.token);
+          location.href = "dashboard.html";
+        }).catch(function (err) {
+          showStatus("crStatus", err.message === "Failed to fetch" ? "Cannot reach the server." : err.message, true);
+        }).then(function () { btn.disabled = false; });
+      });
+
+      // If already signed in, jump straight to dashboard
+      requestJSON("/api/customer/me").then(function () {
+        location.href = "dashboard.html";
+      }).catch(function () {});
+    })();
+  </script>
+</body>
+</html>

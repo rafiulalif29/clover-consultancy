@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Article — Clover Consultancy</title>
+  <meta name="description" content="Insights and strategic frameworks from Clover Consultancy.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23746ddf' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M18.9 8 5.1 16M5.1 8l13.8 8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="blog">
+  <div data-component="header"></div>
+
+  <main>
+    <section class="section--tight" style="padding-top:116px">
+      <div class="container">
+        <div class="post-hero"><img id="postHeroImg" src="assets/img/bimg-2.jpg" alt="Article header"></div>
+        <div class="post-layout">
+          <article class="post">
+            <h1 id="postTitle">Loading article...</h1>
+            <div class="post__meta">
+              <div class="author"><img src="assets/img/post-avatar.jpg" alt=""><span id="postAuthor">Clover Team</span></div>
+              <div class="post__chips"><span class="tag" id="postCategory">Strategy</span><span class="tag" id="postReadTime">5 min read</span><span class="tag" id="postDate"></span></div>
+            </div>
+            <p class="lead" id="postExcerpt" style="font-weight:500;color:var(--ink);margin-bottom:18px;"></p>
+            <div id="postBody"></div>
+            <div class="sd-actions" style="margin-top:28px;">
+              <a class="btn btn--grad btn--lg" href="contact.html">Book a Consultation <i data-i="cursor"></i></a>
+              <a class="btn btn--white btn--lg" href="blog.html">Back to Blog <i data-i="arrow-up-right"></i></a>
+            </div>
+          </article>
+          <aside class="related">
+            <h5>Related Articles</h5>
+            <div id="relatedBox"></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <div data-component="cta"></div>
+  </main>
+
+  <div data-component="footer"></div>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      var slug = new URLSearchParams(location.search).get("slug") || "5-signs-business-strategy-needs-overhaul";
+      var base = (window.Clover && window.Clover.apiBase) || "";
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+
+      fetch(base + "/api/content/blog/" + encodeURIComponent(slug))
+        .then(function (r) { if (!r.ok) throw new Error("Not found"); return r.json(); })
+        .then(function (res) {
+          var p = res.item;
+          document.title = p.title + " — Clover Consultancy";
+          document.getElementById("postTitle").textContent = p.title;
+          document.getElementById("postAuthor").textContent = p.author;
+          document.getElementById("postCategory").textContent = p.category;
+          document.getElementById("postReadTime").textContent = p.readTime;
+          document.getElementById("postDate").textContent = p.publishedAt;
+          document.getElementById("postExcerpt").textContent = p.excerpt;
+          var hero = document.getElementById("postHeroImg");
+          hero.src = p.image;
+          hero.alt = p.title;
+
+          var bodyBox = document.getElementById("postBody");
+          bodyBox.textContent = "";
+          (p.body || "").split(/\n\s*\n/).forEach(function (para) {
+            if (!para.trim()) return;
+            bodyBox.appendChild(el("p", "", para.trim()));
+          });
+
+          var relBox = document.getElementById("relatedBox");
+          relBox.textContent = "";
+          (res.related || []).forEach(function (r) {
+            var card = el("a", "blog-card");
+            card.href = "blog-post.html?slug=" + encodeURIComponent(r.slug);
+            var imgBox = el("div", "blog-card__img");
+            var img = document.createElement("img");
+            img.src = r.image;
+            img.alt = r.title;
+            img.loading = "lazy";
+            imgBox.appendChild(img);
+            var meta = el("div", "blog-card__meta");
+            meta.appendChild(el("span", "", r.category));
+            meta.appendChild(el("span", "", r.publishedAt));
+            card.appendChild(imgBox);
+            card.appendChild(el("h3", "", r.title));
+            card.appendChild(el("p", "", r.excerpt));
+            card.appendChild(meta);
+            relBox.appendChild(card);
+          });
+        })
+        .catch(function () {
+          document.getElementById("postTitle").textContent = "Article Not Found";
+        });
+    })();
+  </script>
+</body>
+</html>

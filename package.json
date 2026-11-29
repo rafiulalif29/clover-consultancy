@@ -1,0 +1,14 @@
+{
+  "name": "clover-consultancy-fullstack",
+  "version": "1.0.0",
+  "description": "Clover Consultancy website: static front end plus a Node.js / Express backend for contact messages and newsletter sign-ups.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node test/api.test.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": { "express": "^4.19.2" },
+  "license": "MIT"
+}

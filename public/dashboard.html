@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Client Dashboard — Clover Consultancy</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23746ddf' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M18.9 8 5.1 16M5.1 8l13.8 8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { background: var(--gray); min-height: 100vh; }
+
+    .portal-topbar {
+      background: rgba(255, 255, 255, .96);
+      border-bottom: 1px solid var(--line);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(10px);
+    }
+    .portal-topbar__inner {
+      width: min(1160px, 100% - 40px);
+      margin-inline: auto;
+      min-height: 70px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 10px 0;
+    }
+    .portal-brand { display: inline-flex; align-items: center; gap: 10px; }
+    .portal-brand .brand { font-size: 22px; }
+    .portal-topbar__right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .user-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--gray);
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .user-chip span { color: var(--muted); }
+
+    .dash-wrap {
+      width: min(1160px, 100% - 40px);
+      margin: 34px auto 80px;
+    }
+    .dash-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+    .dash-head h1 {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: clamp(30px, 4vw, 42px);
+      line-height: 1.1;
+    }
+    .dash-head h1 em { font-style: italic; }
+    .dash-head p { color: var(--muted); font-size: 14px; margin-top: 6px; }
+    .dash-head__actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 112px;
+    }
+    .kpi-card small { font-size: 13px; font-weight: 500; color: rgba(22, 22, 22, 0.78); }
+    .kpi-card strong { font-size: 32px; font-weight: 600; line-height: 1; }
+
+    .panel {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 24px;
+    }
+    .dash-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 14px;
+    }
+    .dash-tab {
+      border: 1px solid var(--line);
+      background: var(--gray);
+      color: var(--ink-soft);
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all .2s;
+    }
+    .dash-tab.is-active {
+      background: var(--dark);
+      color: #fff;
+      border-color: var(--dark);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .toolbar input, .toolbar select {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      background: #fff;
+    }
+    .toolbar input { flex: 1; min-width: 210px; }
+
+    .item-list { display: grid; gap: 12px; }
+    .item-card {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px;
+      display: grid;
+      gap: 10px;
+      background: #fcfcfc;
+    }
+    .item-card__top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .item-card__title { font-size: 16px; font-weight: 600; }
+    .item-card__body { font-size: 14px; color: var(--ink-soft); white-space: pre-wrap; line-height: 1.5; }
+    .item-card__meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meta-pill {
+      background: var(--gray);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px 9px;
+      color: var(--ink-soft);
+    }
+    .status-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .status-new { background: #ece9fc; color: #4c3fb5; }
+    .status-in_progress { background: #fff1db; color: #8c5500; }
+    .status-scheduled { background: #e3f2fd; color: #125699; }
+    .status-resolved { background: #e2f5e1; color: #1f5c1b; }
+
+    .advisor-note {
+      background: #f5f2fd;
+      border-left: 3px solid var(--purple);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .advisor-note strong {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--purple);
+      margin-bottom: 4px;
+    }
+
+    .btn-danger-link {
+      background: #fde8e6;
+      color: #9e2218;
+      border: 0;
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .btn-danger-link:hover { background: #fbd2ce; }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 36px 16px;
+      font-size: 14px;
+      border: 1px dashed var(--line);
+      border-radius: 14px;
+    }
+
+    .dash-form { max-width: 760px; }
+    .dash-form .field input,
+    .dash-form .field select,
+    .dash-form .field textarea {
+      border: 1px solid var(--line);
+      background: #fafafa;
+    }
+    .dash-form .field input:focus,
+    .dash-form .field select:focus,
+    .dash-form .field textarea:focus {
+      background: #fff;
+    }
+    .split-cards {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    .sub-card {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px;
+      background: #fcfcfc;
+    }
+    .sub-card h3 { font-size: 17px; margin-bottom: 14px; }
+
+    @media (max-width: 860px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .split-cards { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="portal-topbar">
+    <div class="portal-topbar__inner">
+      <div class="portal-brand">
+        <a class="brand" href="index.html" aria-label="Clover Consultancy home">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12"/><path d="M17.196 9 6.804 15"/><path d="m6.804 9 10.392 6"/></svg>
+          <span>Clover Consultancy</span>
+        </a>
+        <span class="pill">Client Portal</span>
+      </div>
+      <div class="portal-topbar__right">
+        <div class="user-chip">
+          <strong id="chipName">Client</strong>
+          <span id="chipCompany"></span>
+        </div>
+        <a class="btn btn--white" href="services.html">Services</a>
+        <a class="btn btn--white" href="index.html">&larr; Website</a>
+        <button class="btn btn--dark" id="logoutBtn" type="button">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="dash-wrap" id="dashMain" hidden>
+    <div class="dash-head">
+      <div>
+        <h1>Welcome back, <em id="heroName">Client</em></h1>
+        <p>Manage your consultation requests, track advisor updates, and book new strategy sessions.</p>
+      </div>
+      <div class="dash-head__actions">
+        <button class="btn btn--white" id="refreshBtn" type="button">Refresh</button>
+        <button class="btn btn--grad" id="quickBookBtn" type="button">+ New Consultation</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card c-lilac"><small>Total Requests</small><strong id="statTotal">0</strong></div>
+      <div class="kpi-card c-salmon"><small>Active / In Review</small><strong id="statActive">0</strong></div>
+      <div class="kpi-card c-peri"><small>Scheduled Sessions</small><strong id="statScheduled">0</strong></div>
+      <div class="kpi-card c-green"><small>Completed</small><strong id="statResolved">0</strong></div>
+    </div>
+
+    <div class="panel">
+      <div class="dash-tabs" role="tablist">
+        <button type="button" class="dash-tab is-active" data-panel="consultations">My Consultations (<span id="tabCount">0</span>)</button>
+        <button type="button" class="dash-tab" data-panel="book">Book Consultation</button>
+        <button type="button" class="dash-tab" data-panel="profile">Profile &amp; Security</button>
+      </div>
+
+      <!-- Tab 1: My Consultations -->
+      <div id="panelConsultations">
+        <div class="toolbar">
+          <input id="searchInput" type="search" placeholder="Search by title, service, or notes...">
+          <select id="statusFilter" aria-label="Filter consultations by status">
+            <option value="all">All statuses</option>
+            <option value="new">New</option>
+            <option value="in_progress">In Progress</option>
+            <option value="scheduled">Scheduled</option>
+            <option value="resolved">Resolved</option>
+          </select>
+        </div>
+        <div class="item-list" id="consultationsList"></div>
+      </div>
+
+      <!-- Tab 2: Book Consultation -->
+      <div id="panelBook" hidden>
+        <form class="dash-form" id="bookForm" novalidate>
+          <div class="form-grid">
+            <div class="field">
+              <label for="b-title">Project / Inquiry Title*</label>
+              <input id="b-title" name="title" type="text" placeholder="e.g., Q3 Growth Strategy Audit" required>
+            </div>
+            <div class="field field--select">
+              <label for="b-interest">Service Area*</label>
+              <select id="b-interest" name="interest" required>
+                <option value="Business Strategy &amp; Planning">Business Strategy &amp; Planning</option>
+                <option value="Marketing Consulting">Marketing Consulting</option>
+                <option value="Growth &amp; Scale Optimization">Growth &amp; Scale Optimization</option>
+                <option value="Digital Transformation">Digital Transformation</option>
+                <option value="Organizational &amp; Team Alignment">Organizational &amp; Team Alignment</option>
+                <option value="Financial Modeling &amp; Advisory">Financial Modeling &amp; Advisory</option>
+                <option value="Something else">Other Advisory</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="b-date">Preferred Consultation Date</label>
+              <input id="b-date" name="preferredDate" type="date">
+            </div>
+            <div class="field field--select">
+              <label for="b-size">Company Size</label>
+              <select id="b-size" name="companySize">
+                <option value="">Select company size..</option>
+                <option>1–10 employees</option>
+                <option>11–50 employees</option>
+                <option>51–200 employees</option>
+                <option>201–1,000 employees</option>
+                <option>1,000+ employees</option>
+              </select>
+            </div>
+            <div class="field field--full">
+              <label for="b-message">Project Goals &amp; Challenges*</label>
+              <textarea id="b-message" name="message" placeholder="Describe your current goals, timeline, and what you'd like help solving..." required></textarea>
+            </div>
+          </div>
+          <button class="btn btn--grad btn--lg" type="submit" id="bookSubmit" style="margin-top:16px;">Submit Consultation Request</button>
+          <div class="form-status" id="bookStatus" role="status"></div>
+        </form>
+      </div>
+
+      <!-- Tab 3: Profile & Security -->
+      <div id="panelProfile" hidden>
+        <div class="split-cards">
+          <form class="sub-card dash-form" id="profileForm" novalidate>
+            <h3>Company &amp; Contact Profile</h3>
+            <div class="form-grid">
+              <div class="field field--full">
+                <label for="p-name">Full Name*</label>
+                <input id="p-name" name="name" type="text" required>
+              </div>
+              <div class="field">
+                <label for="p-email">Email (account ID)</label>
+                <input id="p-email" type="email" disabled>
+              </div>
+              <div class="field">
+                <label for="p-phone">Phone Number</label>
+                <input id="p-phone" name="phone" type="tel" placeholder="+880 ...">
+              </div>
+              <div class="field">
+                <label for="p-company">Company Name</label>
+                <input id="p-company" name="company" type="text" placeholder="Company name">
+              </div>
+              <div class="field field--select">
+                <label for="p-size">Company Size</label>
+                <select id="p-size" name="companySize">
+                  <option value="">Select company size..</option>
+                  <option>1–10 employees</option>
+                  <option>11–50 employees</option>
+                  <option>51–200 employees</option>
+                  <option>201–1,000 employees</option>
+                  <option>1,000+ employees</option>
+                </select>
+              </div>
+              <div class="field field--full">
+                <label for="p-location">Location / City</label>
+                <input id="p-location" name="location" type="text" placeholder="e.g., Dhaka, Dubai, Toronto">
+              </div>
+            </div>
+            <button class="btn btn--dark" type="submit" id="profileSubmit" style="margin-top:16px;">Save Profile Changes</button>
+            <div class="form-status" id="profileStatus" role="status"></div>
+          </form>
+
+          <form class="sub-card dash-form" id="passwordForm" novalidate>
+            <h3>Change Password</h3>
+            <div class="form-grid">
+              <div class="field field--full">
+                <label for="pw-current">Current Password*</label>
+                <input id="pw-current" type="password" autocomplete="current-password" required>
+              </div>
+              <div class="field field--full">
+                <label for="pw-new">New Password*</label>
+                <input id="pw-new" type="password" placeholder="Minimum 8 characters" autocomplete="new-password" required>
+              </div>
+              <div class="field field--full">
+                <label for="pw-confirm">Confirm New Password*</label>
+                <input id="pw-confirm" type="password" autocomplete="new-password" required>
+              </div>
+            </div>
+            <button class="btn btn--dark" type="submit" id="pwSubmit" style="margin-top:16px;">Update Password</button>
+            <div class="form-status" id="pwStatus" role="status"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+      var BASE = location.protocol === "file:" ? "http://localhost:3000" : "";
+      var TOKEN_KEY = "clover_customer_token";
+      var state = {
+        token: sessionStorage.getItem(TOKEN_KEY) || "",
+        customer: null,
+        consultations: []
+      };
+
+      function el(id) { return document.getElementById(id); }
+
+      function api(path, opts) {
+        var o = opts || {};
+        var headers = Object.assign({ "Content-Type": "application/json" }, o.headers || {});
+        if (state.token) headers["Authorization"] = "Bearer " + state.token;
+        return fetch(BASE + path, {
+          method: o.method || "GET",
+          credentials: "include",
+          headers: headers,
+          body: o.body ? JSON.stringify(o.body) : undefined
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            if (!r.ok) {
+              var e = new Error(b.error || "Request failed");
+              e.status = r.status;
+              throw e;
+            }
+            return b;
+          });
+        });
+      }
+
+      function showStatus(id, text, isErr) {
+        var box = el(id);
+        box.textContent = text;
+        box.classList.toggle("error", !!isErr);
+        box.classList.toggle("show", !!text);
+      }
+
+      function fmtDate(iso) {
+        if (!iso) return "";
+        var d = new Date(iso);
+        return isNaN(d.getTime()) ? iso : d.toLocaleString();
+      }
+
+      function node(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+
+      function switchPanel(name) {
+        document.querySelectorAll(".dash-tab").forEach(function (t) {
+          t.classList.toggle("is-active", t.getAttribute("data-panel") === name);
+        });
+        el("panelConsultations").hidden = name !== "consultations";
+        el("panelBook").hidden = name !== "book";
+        el("panelProfile").hidden = name !== "profile";
+      }
+
+      function populateProfile(c) {
+        el("chipName").textContent = c.name;
+        el("chipCompany").textContent = c.company ? "• " + c.company : c.email;
+        el("heroName").textContent = c.name.split(" ")[0];
+        el("p-name").value = c.name || "";
+        el("p-email").value = c.email || "";
+        el("p-phone").value = c.phone || "";
+        el("p-company").value = c.company || "";
+        el("p-size").value = c.companySize || "";
+        el("p-location").value = c.location || "";
+        if (c.companySize && !el("b-size").value) el("b-size").value = c.companySize;
+      }
+
+      function renderConsultations() {
+        var box = el("consultationsList");
+        box.textContent = "";
+        if (!state.consultations.length) {
+          var empty = node("div", "empty-state", "No consultation requests yet. Click '+ New Consultation' to schedule your first session.");
+          box.appendChild(empty);
+          return;
+        }
+        state.consultations.forEach(function (item) {
+          var card = node("div", "item-card");
+
+          var top = node("div", "item-card__top");
+          var titleWrap = node("div");
+          titleWrap.appendChild(node("div", "item-card__title", item.title || item.interest || "Consultation Inquiry"));
+          top.appendChild(titleWrap);
+
+          var right = node("div", "");
+          right.style.display = "flex";
+          right.style.gap = "8px";
+          right.style.alignItems = "center";
+          right.appendChild(node("span", "status-badge status-" + item.status, item.status.replace("_", " ")));
+
+          if (item.status === "new") {
+            var cancelBtn = node("button", "btn-danger-link", "Cancel");
+            cancelBtn.type = "button";
+            cancelBtn.addEventListener("click", function () {
+              if (!confirm("Cancel this consultation request?")) return;
+              api("/api/customer/consultations/" + item.id, { method: "DELETE" })
+                .then(loadDashboard)
+                .catch(function (err) { alert(err.message); });
+            });
+            right.appendChild(cancelBtn);
+          }
+          top.appendChild(right);
+
+          card.appendChild(top);
+          card.appendChild(node("div", "item-card__body", item.message || "(No details provided)"));
+
+          if (item.adminNote) {
+            var noteBox = node("div", "advisor-note");
+            noteBox.appendChild(node("strong", "", "Advisor Response"));
+            noteBox.appendChild(node("div", "", item.adminNote));
+            card.appendChild(noteBox);
+          }
+
+          var meta = node("div", "item-card__meta");
+          if (item.interest) meta.appendChild(node("span", "meta-pill", item.interest));
+          if (item.preferredDate) meta.appendChild(node("span", "meta-pill", "Preferred: " + item.preferredDate));
+          if (item.company) meta.appendChild(node("span", "meta-pill", item.company));
+          meta.appendChild(node("span", "", "Submitted " + fmtDate(item.createdAt)));
+          card.appendChild(meta);
+
+          box.appendChild(card);
+        });
+      }
+
+      function loadDashboard() {
+        var q = "?status=" + encodeURIComponent(el("statusFilter").value) + "&q=" + encodeURIComponent(el("searchInput").value.trim());
+        return api("/api/customer/dashboard" + q).then(function (res) {
+          state.customer = res.customer;
+          state.consultations = res.consultations;
+          populateProfile(res.customer);
+
+          el("statTotal").textContent = res.stats.total;
+          el("statActive").textContent = res.stats.active;
+          el("statScheduled").textContent = res.stats.scheduled;
+          el("statResolved").textContent = res.stats.resolved;
+          el("tabCount").textContent = res.consultations.length;
+
+          renderConsultations();
+          el("dashMain").hidden = false;
+        }).catch(function (err) {
+          if (err.status === 401) {
+            sessionStorage.removeItem(TOKEN_KEY);
+            location.href = "login.html";
+          }
+        });
+      }
+
+      document.querySelectorAll(".dash-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          switchPanel(tab.getAttribute("data-panel"));
+        });
+      });
+
+      el("quickBookBtn").addEventListener("click", function () { switchPanel("book"); });
+      el("refreshBtn").addEventListener("click", loadDashboard);
+      el("statusFilter").addEventListener("change", loadDashboard);
+      el("searchInput").addEventListener("input", loadDashboard);
+
+      el("bookForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        showStatus("bookStatus", "", false);
+        var btn = el("bookSubmit");
+        btn.disabled = true;
+        api("/api/customer/consultations", {
+          method: "POST",
+          body: {
+            title: el("b-title").value.trim(),
+            interest: el("b-interest").value,
+            preferredDate: el("b-date").value,
+            companySize: el("b-size").value,
+            message: el("b-message").value.trim()
+          }
+        }).then(function (res) {
+          el("bookForm").reset();
+          showStatus("bookStatus", res.message || "Request submitted!", false);
+          return loadDashboard().then(function () { switchPanel("consultations"); });
+        }).catch(function (err) {
+          showStatus("bookStatus", err.message, true);
+        }).then(function () { btn.disabled = false; });
+      });
+
+      el("profileForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        showStatus("profileStatus", "", false);
+        var btn = el("profileSubmit");
+        btn.disabled = true;
+        api("/api/customer/profile", {
+          method: "PATCH",
+          body: {
+            name: el("p-name").value.trim(),
+            phone: el("p-phone").value.trim(),
+            company: el("p-company").value.trim(),
+            companySize: el("p-size").value,
+            location: el("p-location").value.trim()
+          }
+        }).then(function (res) {
+          state.customer = res.customer;
+          populateProfile(res.customer);
+          showStatus("profileStatus", res.message || "Profile saved!", false);
+        }).catch(function (err) {
+          showStatus("profileStatus", err.message, true);
+        }).then(function () { btn.disabled = false; });
+      });
+
+      el("passwordForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        showStatus("pwStatus", "", false);
+        var btn = el("pwSubmit");
+        btn.disabled = true;
+        api("/api/customer/password", {
+          method: "POST",
+          body: {
+            currentPassword: el("pw-current").value,
+            password: el("pw-new").value,
+            confirmPassword: el("pw-confirm").value
+          }
+        }).then(function (res) {
+          el("passwordForm").reset();
+          showStatus("pwStatus", res.message || "Password updated!", false);
+        }).catch(function (err) {
+          showStatus("pwStatus", err.message, true);
+        }).then(function () { btn.disabled = false; });
+      });
+
+      el("logoutBtn").addEventListener("click", function () {
+        api("/api/customer/logout", { method: "POST" }).catch(function () {}).then(function () {
+          sessionStorage.removeItem(TOKEN_KEY);
+          location.href = "login.html";
+        });
+      });
+
+      loadDashboard();
+    })();
+  </script>
+</body>
+</html>

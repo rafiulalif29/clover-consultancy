@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Case Study — Clover Consultancy</title>
+  <meta name="description" content="Client transformation case study from Clover Consultancy.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23746ddf' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M18.9 8 5.1 16M5.1 8l13.8 8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="case-studies">
+  <div data-component="header"></div>
+
+  <main>
+    <section class="hero hero--sub">
+      <div class="container">
+        <span class="pill" id="csClientPill">Case Study</span>
+        <h1 id="csTitle">Modernizing Operational Excellence</h1>
+        <p class="lead" id="csSummary"></p>
+      </div>
+    </section>
+
+    <section class="section--tight" style="padding-top:10px">
+      <div class="container">
+        <div class="detail-hero-img"><img id="csHeroImg" src="assets/img/cs-1.jpg" alt="Case study banner"></div>
+        <div class="info-cards">
+          <div class="info-card c-lilac"><i data-i="building"></i><div><small>Client</small><span id="csClient"></span></div></div>
+          <div class="info-card c-salmon"><i data-i="pin"></i><div><small>Location</small><span id="csLocation"></span></div></div>
+          <div class="info-card c-green"><i data-i="briefcase"></i><div><small>Services</small><span id="csServices"></span></div></div>
+          <div class="info-card c-peri"><i data-i="clock"></i><div><small>Duration</small><span id="csDuration"></span></div></div>
+        </div>
+        <div class="prose">
+          <h4>The Challenge</h4>
+          <p id="csChallenge"></p>
+          <div class="img-pair"><img src="assets/img/detail-1.jpg" alt="Consultants at a laptop" loading="lazy"><img src="assets/img/detail-2.jpg" alt="Colleagues reviewing plans" loading="lazy"></div>
+          <h4>Our Strategic Approach</h4>
+          <p id="csApproach"></p>
+          <h4>Key Results</h4>
+          <div class="stat-tiles" id="csStats"></div>
+          <div class="sd-actions">
+            <a class="btn btn--grad btn--lg" id="csBookBtn" href="contact.html">Start a Similar Project <i data-i="cursor"></i></a>
+            <a class="btn btn--white btn--lg" href="case-studies.html">All Case Studies <i data-i="arrow-up-right"></i></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div data-component="cta"></div>
+  </main>
+
+  <div data-component="footer"></div>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      var slug = new URLSearchParams(location.search).get("slug") || "techventure-operational-excellence";
+      var base = (window.Clover && window.Clover.apiBase) || "";
+      fetch(base + "/api/content/case-studies/" + encodeURIComponent(slug))
+        .then(function (r) { if (!r.ok) throw new Error("Not found"); return r.json(); })
+        .then(function (res) {
+          var c = res.item;
+          document.title = c.client + " Case Study — Clover Consultancy";
+          document.getElementById("csClientPill").textContent = c.client + " · " + c.category;
+          document.getElementById("csTitle").textContent = c.title;
+          document.getElementById("csSummary").textContent = c.summary;
+
+          var img = document.getElementById("csHeroImg");
+          img.src = c.heroImage || c.image;
+          img.alt = c.client + " case study";
+
+          document.getElementById("csClient").textContent = c.client;
+          document.getElementById("csLocation").textContent = c.location;
+          document.getElementById("csServices").textContent = c.services;
+          document.getElementById("csDuration").textContent = c.duration;
+          document.getElementById("csChallenge").textContent = c.challenge;
+          document.getElementById("csApproach").textContent = c.approach;
+
+          var statsBox = document.getElementById("csStats");
+          statsBox.textContent = "";
+          (c.stats || []).forEach(function (pair) {
+            var tile = document.createElement("div");
+            tile.className = "stat-tile";
+            var st = document.createElement("strong");
+            st.textContent = pair[0];
+            var sp = document.createElement("span");
+            sp.textContent = pair[1];
+            tile.appendChild(st);
+            tile.appendChild(sp);
+            statsBox.appendChild(tile);
+          });
+
+          document.getElementById("csBookBtn").href = "contact.html?service=" + encodeURIComponent(c.services);
+        })
+        .catch(function () {
+          document.getElementById("csTitle").textContent = "Case Study Not Found";
+        });
+    })();
+  </script>
+</body>
+</html>

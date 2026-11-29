@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Admin Panel — Clover Consultancy</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23746ddf' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M18.9 8 5.1 16M5.1 8l13.8 8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { background: var(--gray); min-height: 100vh; }
+
+    .admin-topbar {
+      background: rgba(255, 255, 255, .96);
+      border-bottom: 1px solid var(--line);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(10px);
+    }
+    .admin-topbar__inner {
+      width: min(1160px, 100% - 40px);
+      margin-inline: auto;
+      min-height: 70px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 10px 0;
+    }
+    .admin-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .admin-brand .brand { font-size: 22px; }
+    .admin-topbar__right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .user-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--gray);
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .user-chip strong { font-weight: 600; }
+    .user-chip span { color: var(--muted); }
+
+    .admin-wrap {
+      width: min(1160px, 100% - 40px);
+      margin: 34px auto 80px;
+    }
+
+    /* Auth Card */
+    .auth-shell {
+      max-width: 480px;
+      margin: 48px auto;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 30px;
+      box-shadow: 0 18px 40px rgba(30, 24, 66, 0.06);
+    }
+    .auth-head h1 {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: 36px;
+      line-height: 1.15;
+      margin: 12px 0 8px;
+    }
+    .auth-head h1 em { font-style: italic; }
+    .auth-head p { color: var(--muted); font-size: 14px; margin-bottom: 22px; }
+
+    .tab-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--gray);
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 22px;
+    }
+    .tab-switch button {
+      border: 0;
+      background: transparent;
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+      transition: background .2s, color .2s, box-shadow .2s;
+    }
+    .tab-switch button.is-active {
+      background: #fff;
+      color: var(--ink);
+      box-shadow: 0 2px 8px rgba(0,0,0,.06);
+    }
+
+    .auth-form { display: grid; gap: 14px; }
+    .auth-form[hidden] { display: none; }
+    .auth-form .field input {
+      border: 1px solid var(--line);
+      background: #fafafa;
+    }
+    .auth-form .field input:focus { background: #fff; }
+
+    .pw-wrap { position: relative; }
+    .pw-wrap input { padding-right: 64px; }
+    .pw-toggle {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: var(--gray);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-soft);
+    }
+    .hint { font-size: 12px; color: var(--muted); }
+    .alert {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      display: none;
+    }
+    .alert.show { display: block; }
+    .alert--err { background: #fde8e6; color: #8f1d14; }
+    .alert--ok { background: #e6f7e5; color: #20531c; }
+
+    /* Dashboard */
+    .dash-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+    .dash-head h1 {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: clamp(32px, 4vw, 42px);
+      line-height: 1.1;
+    }
+    .dash-head p { color: var(--muted); font-size: 14px; margin-top: 6px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 112px;
+    }
+    .kpi-card small { font-size: 13px; font-weight: 500; color: rgba(22, 22, 22, 0.75); }
+    .kpi-card strong { font-size: 32px; font-weight: 600; line-height: 1; }
+
+    .panel {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 22px;
+    }
+    .dash-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 14px;
+    }
+    .dash-tab {
+      border: 1px solid var(--line);
+      background: var(--gray);
+      color: var(--ink-soft);
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all .2s;
+    }
+    .dash-tab.is-active {
+      background: var(--dark);
+      color: #fff;
+      border-color: var(--dark);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .toolbar input, .toolbar select {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      background: #fff;
+    }
+    .toolbar input { flex: 1; min-width: 210px; }
+
+    .item-list { display: grid; gap: 12px; }
+    .item-card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+      background: #fcfcfc;
+    }
+    .item-card__top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .item-card__title { font-size: 15px; font-weight: 600; }
+    .item-card__email { font-size: 13px; color: var(--purple); text-decoration: underline; }
+    .item-card__body { font-size: 14px; color: var(--ink-soft); white-space: pre-wrap; line-height: 1.5; }
+    .item-card__meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meta-pill {
+      background: var(--gray);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px 9px;
+      color: var(--ink-soft);
+    }
+    .status-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .status-new { background: #ece9fc; color: #4c3fb5; }
+    .status-in_progress { background: #fff1db; color: #8c5500; }
+    .status-scheduled { background: #e3f2fd; color: #125699; }
+    .status-resolved { background: #e2f5e1; color: #1f5c1b; }
+    .note-box {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding-top: 8px;
+      border-top: 1px dashed var(--line);
+    }
+    .note-box input {
+      flex: 1;
+      min-width: 220px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      background: #fff;
+    }
+    .btn-note {
+      background: var(--dark);
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .item-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .item-actions select {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      background: #fff;
+    }
+    .btn-danger-link {
+      background: #fde8e6;
+      color: #9e2218;
+      border: 0;
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .btn-danger-link:hover { background: #fbd2ce; }
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 36px 16px;
+      font-size: 14px;
+      border: 1px dashed var(--line);
+      border-radius: 14px;
+    }
+
+    @media (max-width: 860px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 520px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+      .auth-shell { padding: 22px; margin-top: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="admin-topbar">
+    <div class="admin-topbar__inner">
+      <div class="admin-brand">
+        <a class="brand" href="index.html" aria-label="Clover Consultancy home">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12"/><path d="M17.196 9 6.804 15"/><path d="m6.804 9 10.392 6"/></svg>
+          <span>Clover Consultancy</span>
+        </a>
+        <span class="pill">Admin Panel</span>
+      </div>
+      <div class="admin-topbar__right">
+        <div class="user-chip" id="userChip" hidden>
+          <strong id="chipName"></strong>
+          <span id="chipEmail"></span>
+        </div>
+        <a class="btn btn--white" href="index.html">&larr; Website</a>
+        <button class="btn btn--dark" id="logoutBtn" type="button" hidden>Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="admin-wrap">
+    <!-- Auth View -->
+    <section class="auth-shell" id="authView" hidden>
+      <div class="auth-head">
+        <span class="pill">Admin Access</span>
+        <h1>Manage <em>Clover</em></h1>
+        <p>Sign in with your admin account or register a new admin profile to manage consultation inquiries and newsletter subscribers.</p>
+      </div>
+
+      <div class="tab-switch" role="tablist" aria-label="Authentication mode">
+        <button type="button" id="tabLoginBtn" class="is-active" role="tab" aria-selected="true">Sign In</button>
+        <button type="button" id="tabRegisterBtn" role="tab" aria-selected="false">Register Admin</button>
+      </div>
+
+      <div class="alert alert--err" id="authErr" role="alert"></div>
+      <div class="alert alert--ok" id="authOk" role="status"></div>
+
+      <form class="auth-form" id="loginForm" novalidate>
+        <div class="field">
+          <label for="loginEmail">Email Address</label>
+          <input id="loginEmail" name="email" type="email" placeholder="admin@company.com" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <div class="pw-wrap">
+            <input id="loginPassword" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+            <button class="pw-toggle" type="button" data-toggle-pw="loginPassword">Show</button>
+          </div>
+        </div>
+        <button class="btn btn--grad btn--lg" type="submit" id="loginSubmit">Sign In to Dashboard</button>
+      </form>
+
+      <form class="auth-form" id="registerForm" hidden novalidate>
+        <div class="field">
+          <label for="regName">Full Name</label>
+          <input id="regName" name="name" type="text" placeholder="Enter your full name" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="regEmail">Work Email</label>
+          <input id="regEmail" name="email" type="email" placeholder="admin@company.com" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="regPassword">Password</label>
+          <div class="pw-wrap">
+            <input id="regPassword" name="password" type="password" placeholder="Minimum 8 characters" autocomplete="new-password" required>
+            <button class="pw-toggle" type="button" data-toggle-pw="regPassword">Show</button>
+          </div>
+          <span class="hint">Use at least 8 characters.</span>
+        </div>
+        <div class="field">
+          <label for="regConfirm">Confirm Password</label>
+          <div class="pw-wrap">
+            <input id="regConfirm" name="confirmPassword" type="password" placeholder="Re-enter your password" autocomplete="new-password" required>
+            <button class="pw-toggle" type="button" data-toggle-pw="regConfirm">Show</button>
+          </div>
+        </div>
+        <button class="btn btn--grad btn--lg" type="submit" id="registerSubmit">Create Admin Account</button>
+      </form>
+    </section>
+
+    <!-- Dashboard View -->
+    <section id="dashView" hidden>
+      <div class="dash-head">
+        <div>
+          <h1>Admin Dashboard</h1>
+          <p>Review client consultation inquiries, manage status, and view newsletter subscribers.</p>
+        </div>
+        <button class="btn btn--white" id="refreshBtn" type="button">Refresh Data</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card c-lilac"><small>Total Inquiries</small><strong id="statTotal">0</strong></div>
+        <div class="kpi-card c-salmon"><small>New Inquiries</small><strong id="statNew">0</strong></div>
+        <div class="kpi-card c-green"><small>Newsletter Subscribers</small><strong id="statSubs">0</strong></div>
+        <div class="kpi-card c-peri"><small>Registered Customers</small><strong id="statCustomers">0</strong></div>
+      </div>
+
+      <div class="panel">
+        <div class="dash-tabs" role="tablist">
+          <button type="button" class="dash-tab is-active" data-panel="messages">Messages (<span id="tabMsgCount">0</span>)</button>
+          <button type="button" class="dash-tab" data-panel="customers">Customers (<span id="tabCustCount">0</span>)</button>
+          <button type="button" class="dash-tab" data-panel="subscribers">Subscribers (<span id="tabSubCount">0</span>)</button>
+          <button type="button" class="dash-tab" data-panel="blog">Blog CMS (<span id="tabBlogCount">0</span>)</button>
+          <button type="button" class="dash-tab" data-panel="admins">Admin Accounts (<span id="tabAdminCount">0</span>)</button>
+        </div>
+
+        <div class="alert alert--err" id="dashErr" role="alert"></div>
+
+        <!-- Messages Panel -->
+        <div id="panelMessages">
+          <div class="toolbar">
+            <input id="msgSearch" type="search" placeholder="Search by name, email, company, service, or message...">
+            <select id="msgStatusFilter" aria-label="Filter by status">
+              <option value="all">All statuses</option>
+              <option value="new">New</option>
+              <option value="in_progress">In Progress</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </div>
+          <div class="item-list" id="messagesList"></div>
+        </div>
+
+        <!-- Customers Panel -->
+        <div id="panelCustomers" hidden>
+          <div class="toolbar">
+            <input id="custSearch" type="search" placeholder="Search customers by name, email, or company...">
+          </div>
+          <div class="item-list" id="customersList"></div>
+        </div>
+
+        <!-- Subscribers Panel -->
+        <div id="panelSubscribers" hidden>
+          <div class="toolbar">
+            <input id="subSearch" type="search" placeholder="Filter subscribers by email...">
+            <button class="btn btn--white" id="exportCsvBtn" type="button">Export CSV</button>
+          </div>
+          <div class="item-list" id="subscribersList"></div>
+        </div>
+
+        <!-- Blog CMS Panel -->
+        <div id="panelBlog" hidden>
+          <form class="item-card" id="blogCreateForm" style="margin-bottom:16px;" novalidate>
+            <div class="item-card__title">Publish New Blog Article</div>
+            <div class="form-grid" style="margin-top:6px;">
+              <div class="field">
+                <label for="bg-title">Article Title*</label>
+                <input id="bg-title" type="text" placeholder="e.g., 2027 Strategic Growth Framework" required>
+              </div>
+              <div class="field field--select">
+                <label for="bg-cat">Category</label>
+                <select id="bg-cat">
+                  <option>Business Strategy</option>
+                  <option>Marketing</option>
+                  <option>Growth</option>
+                  <option>Digital Transformation</option>
+                </select>
+              </div>
+              <div class="field field--full">
+                <label for="bg-excerpt">Short Excerpt</label>
+                <input id="bg-excerpt" type="text" placeholder="1-2 sentence summary shown on blog cards">
+              </div>
+              <div class="field field--full">
+                <label for="bg-body">Article Content*</label>
+                <textarea id="bg-body" placeholder="Write the full article (separate paragraphs with blank lines)..." required></textarea>
+              </div>
+            </div>
+            <button class="btn btn--grad" type="submit" id="blogSubmitBtn" style="justify-self:start;">Publish Article</button>
+          </form>
+          <div class="item-list" id="blogAdminList"></div>
+        </div>
+
+        <!-- Admins Panel -->
+        <div id="panelAdmins" hidden>
+          <div class="item-list" id="adminsList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var BASE = location.protocol === "file:" ? "http://localhost:3000" : "";
+      var TOKEN_KEY = "clover_admin_token";
+      var state = {
+        token: sessionStorage.getItem(TOKEN_KEY) || "",
+        admin: null,
+        activePanel: "messages",
+        messages: [],
+        customers: [],
+        subscribers: [],
+        posts: [],
+        admins: []
+      };
+
+      function el(id) { return document.getElementById(id); }
+
+      function api(path, options) {
+        var opts = options || {};
+        var headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+        if (state.token) headers["Authorization"] = "Bearer " + state.token;
+        return fetch(BASE + path, {
+          method: opts.method || "GET",
+          credentials: "include",
+          headers: headers,
+          body: opts.body ? JSON.stringify(opts.body) : undefined
+        }).then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (body) {
+            if (!res.ok) {
+              var err = new Error(body.error || "Request failed");
+              err.status = res.status;
+              throw err;
+            }
+            return body;
+          });
+        });
+      }
+
+      function setToken(token) {
+        state.token = token || "";
+        if (state.token) sessionStorage.setItem(TOKEN_KEY, state.token);
+        else sessionStorage.removeItem(TOKEN_KEY);
+      }
+
+      function fmtDate(iso) {
+        if (!iso) return "Never";
+        var d = new Date(iso);
+        return isNaN(d.getTime()) ? iso : d.toLocaleString();
+      }
+
+      function showAuthAlert(msg, isOk) {
+        el("authErr").classList.remove("show");
+        el("authOk").classList.remove("show");
+        if (!msg) return;
+        var target = isOk ? el("authOk") : el("authErr");
+        target.textContent = msg;
+        target.classList.add("show");
+      }
+
+      function showDashErr(msg) {
+        var box = el("dashErr");
+        if (!msg) { box.classList.remove("show"); box.textContent = ""; return; }
+        box.textContent = msg;
+        box.classList.add("show");
+      }
+
+      function switchAuthTab(mode) {
+        var isLogin = mode === "login";
+        el("tabLoginBtn").classList.toggle("is-active", isLogin);
+        el("tabRegisterBtn").classList.toggle("is-active", !isLogin);
+        el("tabLoginBtn").setAttribute("aria-selected", String(isLogin));
+        el("tabRegisterBtn").setAttribute("aria-selected", String(!isLogin));
+        el("loginForm").hidden = !isLogin;
+        el("registerForm").hidden = isLogin;
+        showAuthAlert("");
+      }
+
+      function showView(loggedIn) {
+        el("authView").hidden = loggedIn;
+        el("dashView").hidden = !loggedIn;
+        el("userChip").hidden = !loggedIn;
+        el("logoutBtn").hidden = !loggedIn;
+        if (loggedIn && state.admin) {
+          el("chipName").textContent = state.admin.name;
+          el("chipEmail").textContent = "(" + state.admin.email + ")";
+        }
+      }
+
+      function createNode(tag, cls, text) {
+        var node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      }
+
+      function renderMessages() {
+        var box = el("messagesList");
+        box.textContent = "";
+        if (!state.messages.length) {
+          box.appendChild(createNode("div", "empty-state", "No contact messages match your filter yet."));
+          return;
+        }
+        state.messages.forEach(function (m) {
+          var card = createNode("div", "item-card");
+
+          var top = createNode("div", "item-card__top");
+          var left = createNode("div");
+          var heading = (m.title ? m.title + " — " : "") + (m.name || "(No name provided)");
+          left.appendChild(createNode("div", "item-card__title", heading));
+          var mail = createNode("a", "item-card__email", m.email);
+          mail.href = "mailto:" + m.email;
+          left.appendChild(mail);
+
+          var right = createNode("div", "item-actions");
+          var badge = createNode("span", "status-badge status-" + m.status, m.status.replace("_", " "));
+
+          var select = document.createElement("select");
+          select.setAttribute("aria-label", "Message status");
+          [["new", "New"], ["in_progress", "In Progress"], ["scheduled", "Scheduled"], ["resolved", "Resolved"]].forEach(function (opt) {
+            var o = document.createElement("option");
+            o.value = opt[0];
+            o.textContent = opt[1];
+            if (m.status === opt[0]) o.selected = true;
+            select.appendChild(o);
+          });
+          select.addEventListener("change", function () {
+            api("/api/admin/messages/" + m.id, { method: "PATCH", body: { status: select.value } })
+              .then(loadDashboard)
+              .catch(function (e) { showDashErr(e.message); });
+          });
+
+          var delBtn = createNode("button", "btn-danger-link", "Delete");
+          delBtn.type = "button";
+          delBtn.addEventListener("click", function () {
+            if (!confirm("Delete this message from " + m.email + "?")) return;
+            api("/api/admin/messages/" + m.id, { method: "DELETE" })
+              .then(loadDashboard)
+              .catch(function (e) { showDashErr(e.message); });
+          });
+
+          right.appendChild(badge);
+          right.appendChild(select);
+          right.appendChild(delBtn);
+          top.appendChild(left);
+          top.appendChild(right);
+
+          var body = createNode("div", "item-card__body", m.message || "(No custom message)");
+
+          var meta = createNode("div", "item-card__meta");
+          [m.interest, m.preferredDate ? "Preferred: " + m.preferredDate : "", m.company, m.companySize, m.phone, m.location].filter(Boolean).forEach(function (val) {
+            meta.appendChild(createNode("span", "meta-pill", val));
+          });
+          meta.appendChild(createNode("span", "", "Received " + fmtDate(m.createdAt)));
+
+          var noteRow = createNode("div", "note-box");
+          var noteInput = document.createElement("input");
+          noteInput.type = "text";
+          noteInput.placeholder = "Write an advisor note visible in the customer's dashboard...";
+          noteInput.value = m.adminNote || "";
+          var noteBtn = createNode("button", "btn-note", "Save Advisor Note");
+          noteBtn.type = "button";
+          noteBtn.addEventListener("click", function () {
+            noteBtn.disabled = true;
+            api("/api/admin/messages/" + m.id, { method: "PATCH", body: { adminNote: noteInput.value.trim() } })
+              .then(loadDashboard)
+              .catch(function (e) { showDashErr(e.message); })
+              .then(function () { noteBtn.disabled = false; });
+          });
+          noteRow.appendChild(noteInput);
+          noteRow.appendChild(noteBtn);
+
+          card.appendChild(top);
+          card.appendChild(body);
+          card.appendChild(meta);
+          card.appendChild(noteRow);
+          box.appendChild(card);
+        });
+      }
+
+      function renderSubscribers() {
+        var box = el("subscribersList");
+        box.textContent = "";
+        if (!state.subscribers.length) {
+          box.appendChild(createNode("div", "empty-state", "No newsletter subscribers yet."));
+          return;
+        }
+        state.subscribers.forEach(function (s) {
+          var card = createNode("div", "item-card");
+          var top = createNode("div", "item-card__top");
+          var left = createNode("div");
+          left.appendChild(createNode("div", "item-card__title", s.email));
+          left.appendChild(createNode("div", "item-card__meta", "Subscribed " + fmtDate(s.createdAt)));
+
+          var delBtn = createNode("button", "btn-danger-link", "Remove");
+          delBtn.type = "button";
+          delBtn.addEventListener("click", function () {
+            if (!confirm("Remove subscriber " + s.email + "?")) return;
+            api("/api/admin/subscribers/" + s.id, { method: "DELETE" })
+              .then(loadDashboard)
+              .catch(function (e) { showDashErr(e.message); });
+          });
+
+          top.appendChild(left);
+          top.appendChild(delBtn);
+          card.appendChild(top);
+          box.appendChild(card);
+        });
+      }
+
+      function renderCustomers() {
+        var box = el("customersList");
+        box.textContent = "";
+        if (!state.customers.length) {
+          box.appendChild(createNode("div", "empty-state", "No registered customers yet."));
+          return;
+        }
+        state.customers.forEach(function (c) {
+          var card = createNode("div", "item-card");
+          var top = createNode("div", "item-card__top");
+          var left = createNode("div");
+          left.appendChild(createNode("div", "item-card__title", c.name));
+          var mail = createNode("a", "item-card__email", c.email);
+          mail.href = "mailto:" + c.email;
+          left.appendChild(mail);
+
+          var right = createNode("div", "item-card__meta");
+          [c.company, c.companySize, c.phone, c.location].filter(Boolean).forEach(function (v) {
+            right.appendChild(createNode("span", "meta-pill", v));
+          });
+          right.appendChild(createNode("span", "", "Joined " + fmtDate(c.createdAt)));
+          top.appendChild(left);
+          top.appendChild(right);
+          card.appendChild(top);
+          box.appendChild(card);
+        });
+      }
+
+      function renderBlogPosts() {
+        var box = el("blogAdminList");
+        box.textContent = "";
+        state.posts.forEach(function (p) {
+          var card = createNode("div", "item-card");
+          var top = createNode("div", "item-card__top");
+          var left = createNode("div");
+          var link = createNode("a", "item-card__title", p.title);
+          link.href = "blog-post.html?slug=" + encodeURIComponent(p.slug);
+          link.target = "_blank";
+          left.appendChild(link);
+          left.appendChild(createNode("div", "item-card__meta", p.category + " · " + p.author + " · " + p.publishedAt));
+
+          var delBtn = createNode("button", "btn-danger-link", "Delete");
+          delBtn.type = "button";
+          delBtn.addEventListener("click", function () {
+            if (!confirm("Delete article '" + p.title + "'?")) return;
+            api("/api/admin/blog/" + p.id, { method: "DELETE" })
+              .then(loadDashboard)
+              .catch(function (e) { showDashErr(e.message); });
+          });
+
+          top.appendChild(left);
+          top.appendChild(delBtn);
+          card.appendChild(top);
+          card.appendChild(createNode("div", "item-card__body", p.excerpt));
+          box.appendChild(card);
+        });
+      }
+
+      function renderAdmins() {
+        var box = el("adminsList");
+        box.textContent = "";
+        state.admins.forEach(function (a) {
+          var card = createNode("div", "item-card");
+          var top = createNode("div", "item-card__top");
+          var left = createNode("div");
+          var titleText = a.name + (state.admin && state.admin.id === a.id ? " (You)" : "");
+          left.appendChild(createNode("div", "item-card__title", titleText));
+          left.appendChild(createNode("div", "item-card__email", a.email));
+
+          var right = createNode("div", "item-card__meta");
+          right.appendChild(createNode("span", "meta-pill", a.role));
+          right.appendChild(createNode("span", "", "Joined " + fmtDate(a.createdAt)));
+          right.appendChild(createNode("span", "", "Last login: " + fmtDate(a.lastLoginAt)));
+
+          top.appendChild(left);
+          top.appendChild(right);
+          card.appendChild(top);
+          box.appendChild(card);
+        });
+      }
+
+      function loadDashboard() {
+        showDashErr("");
+        var msgQuery = "?status=" + encodeURIComponent(el("msgStatusFilter").value) + "&q=" + encodeURIComponent(el("msgSearch").value.trim());
+        var custQuery = "?q=" + encodeURIComponent(el("custSearch").value.trim());
+        var subQuery = "?q=" + encodeURIComponent(el("subSearch").value.trim());
+
+        return Promise.all([
+          api("/api/admin/stats"),
+          api("/api/admin/messages" + msgQuery),
+          api("/api/admin/customers" + custQuery),
+          api("/api/admin/subscribers" + subQuery),
+          api("/api/content/blog"),
+          api("/api/admin/admins")
+        ]).then(function (res) {
+          var stats = res[0].stats;
+          state.messages = res[1].items;
+          state.customers = res[2].items;
+          state.subscribers = res[3].items;
+          state.posts = res[4].items;
+          state.admins = res[5].items;
+
+          el("statTotal").textContent = stats.messagesTotal;
+          el("statNew").textContent = stats.messagesNew;
+          el("statSubs").textContent = stats.subscribersTotal;
+          el("statCustomers").textContent = stats.customersTotal;
+
+          el("tabMsgCount").textContent = state.messages.length;
+          el("tabCustCount").textContent = state.customers.length;
+          el("tabSubCount").textContent = state.subscribers.length;
+          el("tabBlogCount").textContent = state.posts.length;
+          el("tabAdminCount").textContent = state.admins.length;
+
+          renderMessages();
+          renderCustomers();
+          renderSubscribers();
+          renderBlogPosts();
+          renderAdmins();
+        }).catch(function (err) {
+          if (err.status === 401) {
+            setToken("");
+            state.admin = null;
+            showView(false);
+            showAuthAlert("Your session expired. Please sign in again.", false);
+          } else {
+            showDashErr(err.message === "Failed to fetch" ? "Cannot reach the Python backend server." : err.message);
+          }
+        });
+      }
+
+      // Wire UI events
+      el("tabLoginBtn").addEventListener("click", function () { switchAuthTab("login"); });
+      el("tabRegisterBtn").addEventListener("click", function () { switchAuthTab("register"); });
+
+      document.querySelectorAll("[data-toggle-pw]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var input = el(btn.getAttribute("data-toggle-pw"));
+          var show = input.type === "password";
+          input.type = show ? "text" : "password";
+          btn.textContent = show ? "Hide" : "Show";
+        });
+      });
+
+      el("loginForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        showAuthAlert("");
+        var btn = el("loginSubmit");
+        btn.disabled = true;
+        api("/api/admin/login", {
+          method: "POST",
+          body: { email: el("loginEmail").value.trim(), password: el("loginPassword").value }
+        }).then(function (res) {
+          setToken(res.token);
+          state.admin = res.admin;
+          el("loginForm").reset();
+          showView(true);
+          return loadDashboard();
+        }).catch(function (err) {
+          showAuthAlert(err.message === "Failed to fetch" ? "Cannot reach the Python backend server." : err.message, false);
+        }).then(function () { btn.disabled = false; });
+      });
+
+      el("registerForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        showAuthAlert("");
+        var btn = el("registerSubmit");
+        btn.disabled = true;
+        api("/api/admin/register", {
+          method: "POST",
+          body: {
+            name: el("regName").value.trim(),
+            email: el("regEmail").value.trim(),
+            password: el("regPassword").value,
+            confirmPassword: el("regConfirm").value
+          }
+        }).then(function (res) {
+          setToken(res.token);
+          state.admin = res.admin;
+          el("registerForm").reset();
+          showView(true);
+          return loadDashboard();
+        }).catch(function (err) {
+          showAuthAlert(err.message === "Failed to fetch" ? "Cannot reach the Python backend server." : err.message, false);
+        }).then(function () { btn.disabled = false; });
+      });
+
+      el("logoutBtn").addEventListener("click", function () {
+        api("/api/admin/logout", { method: "POST" }).catch(function () {}).then(function () {
+          setToken("");
+          state.admin = null;
+          showView(false);
+          switchAuthTab("login");
+          showAuthAlert("You have signed out.", true);
+        });
+      });
+
+      document.querySelectorAll(".dash-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          var target = tab.getAttribute("data-panel");
+          state.activePanel = target;
+          document.querySelectorAll(".dash-tab").forEach(function (t) {
+            t.classList.toggle("is-active", t === tab);
+          });
+          el("panelMessages").hidden = target !== "messages";
+          el("panelCustomers").hidden = target !== "customers";
+          el("panelSubscribers").hidden = target !== "subscribers";
+          el("panelBlog").hidden = target !== "blog";
+          el("panelAdmins").hidden = target !== "admins";
+        });
+      });
+
+      el("blogCreateForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        showDashErr("");
+        var btn = el("blogSubmitBtn");
+        btn.disabled = true;
+        api("/api/admin/blog", {
+          method: "POST",
+          body: {
+            title: el("bg-title").value.trim(),
+            category: el("bg-cat").value,
+            excerpt: el("bg-excerpt").value.trim(),
+            body: el("bg-body").value.trim()
+          }
+        }).then(function () {
+          el("blogCreateForm").reset();
+          return loadDashboard();
+        }).catch(function (err) {
+          showDashErr(err.message);
+        }).then(function () { btn.disabled = false; });
+      });
+
+      el("refreshBtn").addEventListener("click", loadDashboard);
+      el("msgStatusFilter").addEventListener("change", loadDashboard);
+      el("msgSearch").addEventListener("input", loadDashboard);
+      el("custSearch").addEventListener("input", loadDashboard);
+      el("subSearch").addEventListener("input", loadDashboard);
+
+      el("exportCsvBtn").addEventListener("click", function () {
+        var rows = [["id", "email", "createdAt"]];
+        state.subscribers.forEach(function (s) {
+          rows.push([String(s.id), '"' + s.email.replace(/"/g, '""') + '"', s.createdAt]);
+        });
+        var csv = rows.map(function (r) { return r.join(","); }).join("\n");
+        var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = "clover-subscribers.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      // Boot: check if already authenticated via cookie or session token
+      api("/api/admin/me").then(function (res) {
+        state.admin = res.admin;
+        showView(true);
+        return loadDashboard();
+      }).catch(function () {
+        showView(false);
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blog — Clover Consultancy</title>
+  <meta name="description" content="Expert insights and strategies for business growth from the Clover Consultancy team.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23746ddf' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M18.9 8 5.1 16M5.1 8l13.8 8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .blog-controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+    .blog-cats { display: flex; gap: 8px; flex-wrap: wrap; }
+    .filter-pill {
+      border: 1px solid var(--line); background: var(--gray); color: var(--ink-soft);
+      padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 500; transition: all .2s;
+    }
+    .filter-pill.is-active, .filter-pill:hover { background: var(--dark); color: #fff; border-color: var(--dark); }
+    .blog-search {
+      border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 240px; background: #fff;
+    }
+  </style>
+</head>
+<body data-page="blog">
+  <div data-component="header"></div>
+
+  <main>
+    <section class="hero hero--sub">
+      <div class="container">
+        <span class="pill">Blog &amp; Insights</span>
+        <h1>Expert Insights and Strategies for <em>Business Growth</em></h1>
+        <p class="lead">Practical strategies, proven frameworks, and industry insights to help you navigate complex challenges, seize emerging opportunities, and build a thriving business.</p>
+        <div class="hero__actions"><a class="btn btn--grad btn--lg" href="#posts">Explore All Articles <i data-i="cursor"></i></a></div>
+      </div>
+    </section>
+
+    <section class="section--tight" id="posts" style="padding-bottom:20px">
+      <div class="container">
+        <div class="blog-controls">
+          <div class="blog-cats" id="blogCats">
+            <button class="filter-pill is-active" type="button" data-cat="all">All Topics</button>
+            <button class="filter-pill" type="button" data-cat="Business Strategy">Business Strategy</button>
+            <button class="filter-pill" type="button" data-cat="Marketing">Marketing</button>
+            <button class="filter-pill" type="button" data-cat="Growth">Growth</button>
+            <button class="filter-pill" type="button" data-cat="Digital Transformation">Digital Transformation</button>
+          </div>
+          <input class="blog-search" id="blogSearch" type="search" placeholder="Search articles...">
+        </div>
+        <div class="blog-grid blog-grid--gray" id="blogGrid"></div>
+      </div>
+    </section>
+
+    <div data-component="cta"></div>
+  </main>
+
+  <div data-component="footer"></div>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      var grid = document.getElementById("blogGrid");
+      var search = document.getElementById("blogSearch");
+      var base = (window.Clover && window.Clover.apiBase) || "";
+      var activeCat = "all";
+
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+
+      function loadPosts() {
+        var url = base + "/api/content/blog?category=" + encodeURIComponent(activeCat) + "&q=" + encodeURIComponent(search.value.trim());
+        fetch(url)
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            grid.textContent = "";
+            var items = res.items || [];
+            if (!items.length) {
+              grid.appendChild(el("p", "", "No articles matched your search."));
+              return;
+            }
+            items.forEach(function (post) {
+              var card = el("a", "blog-card");
+              card.href = "blog-post.html?slug=" + encodeURIComponent(post.slug);
+
+              var imgBox = el("div", "blog-card__img");
+              var img = document.createElement("img");
+              img.src = post.image;
+              img.alt = post.title;
+              img.loading = "lazy";
+              imgBox.appendChild(img);
+
+              var meta = el("div", "blog-card__meta");
+              meta.appendChild(el("span", "", post.category));
+              meta.appendChild(el("span", "", post.publishedAt));
+
+              card.appendChild(imgBox);
+              card.appendChild(el("h3", "", post.title));
+              card.appendChild(el("p", "", post.excerpt));
+              card.appendChild(meta);
+              grid.appendChild(card);
+            });
+          });
+      }
+
+      document.getElementById("blogCats").addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-cat]");
+        if (!btn) return;
+        activeCat = btn.getAttribute("data-cat");
+        document.querySelectorAll("#blogCats .filter-pill").forEach(function (p) {
+          p.classList.toggle("is-active", p === btn);
+        });
+        loadPosts();
+      });
+
+      search.addEventListener("input", loadPosts);
+      loadPosts();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Case Studies — Clover Consultancy</title>
+  <meta name="description" content="Success stories from real businesses that achieved measurable growth with Clover Consultancy.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23746ddf' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M18.9 8 5.1 16M5.1 8l13.8 8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 28px; }
+    .filter-pill {
+      border: 1px solid var(--line); background: var(--gray); color: var(--ink-soft);
+      padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 500; transition: all .2s;
+    }
+    .filter-pill.is-active, .filter-pill:hover { background: var(--dark); color: #fff; border-color: var(--dark); }
+  </style>
+</head>
+<body data-page="case-studies">
+  <div data-component="header"></div>
+
+  <main>
+    <section class="hero hero--sub">
+      <div class="container">
+        <span class="pill">Case Studies</span>
+        <h1>Success Stories That Speak <em>Volumes</em></h1>
+        <p class="lead">Real businesses facing real challenges, achieving real results through strategic guidance, hands-on support, and proven methodologies that drive measurable growth.</p>
+        <div class="hero__actions"><a class="btn btn--grad btn--lg" href="#cases">Explore Case Studies <i data-i="cursor"></i></a></div>
+      </div>
+    </section>
+
+    <section class="section--tight" id="cases" style="padding-bottom:20px">
+      <div class="container">
+        <div class="filter-bar" id="caseFilters">
+          <button class="filter-pill is-active" type="button" data-cat="all">All Industries</button>
+          <button class="filter-pill" type="button" data-cat="B2B SaaS">B2B SaaS</button>
+          <button class="filter-pill" type="button" data-cat="E-commerce">E-commerce</button>
+          <button class="filter-pill" type="button" data-cat="Manufacturing">Manufacturing</button>
+          <button class="filter-pill" type="button" data-cat="Lead generation">Lead generation</button>
+          <button class="filter-pill" type="button" data-cat="FinTech">FinTech</button>
+          <button class="filter-pill" type="button" data-cat="Digital Transformation">Digital Transformation</button>
+        </div>
+        <div class="case-grid" id="casesGrid"></div>
+      </div>
+    </section>
+
+    <div data-component="cta"></div>
+  </main>
+
+  <div data-component="footer"></div>
+  <script src="js/main.js"></script>
+  <script>
+    (function () {
+      var grid = document.getElementById("casesGrid");
+      var base = (window.Clover && window.Clover.apiBase) || "";
+      var activeCat = "all";
+
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      }
+
+      function loadCases() {
+        fetch(base + "/api/content/case-studies?category=" + encodeURIComponent(activeCat))
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            grid.textContent = "";
+            (res.items || []).forEach(function (c) {
+              var card = el("a", "case-card");
+              card.href = "case-study.html?slug=" + encodeURIComponent(c.slug);
+
+              var imgBox = el("div", "case-card__img");
+              var img = document.createElement("img");
+              img.src = c.image;
+              img.alt = c.client + " case study";
+              img.loading = "lazy";
+              imgBox.appendChild(img);
+
+              var meta = el("div", "case-card__meta");
+              var name = el("span", "case-card__name");
+              name.appendChild(document.createTextNode(c.client + " "));
+              var circle = el("span", "arrow-circle");
+              circle.innerHTML = window.Clover.icon("arrow-up-right");
+              name.appendChild(circle);
+
+              var tags = el("span", "case-card__tags");
+              tags.appendChild(el("span", "tag", c.category));
+              tags.appendChild(el("span", "tag", c.year));
+
+              meta.appendChild(name);
+              meta.appendChild(tags);
+              card.appendChild(imgBox);
+              card.appendChild(meta);
+              grid.appendChild(card);
+            });
+          });
+      }
+
+      document.getElementById("caseFilters").addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-cat]");
+        if (!btn) return;
+        activeCat = btn.getAttribute("data-cat");
+        document.querySelectorAll("#caseFilters .filter-pill").forEach(function (p) {
+          p.classList.toggle("is-active", p === btn);
+        });
+        loadCases();
+      });
+
+      loadCases();
+    })();
+  </script>
+</body>
+</html>
