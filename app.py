@@ -53,6 +53,7 @@ from backend.rate_limit import RateLimiter
 from backend.validate import (
     VALID_MESSAGE_STATUSES,
     clean_str,
+    parse_amount,
     validate_account_register,
     validate_contact,
     validate_customer_profile,
@@ -338,6 +339,32 @@ def create_app(test_config: dict | None = None) -> Flask:
             return jsonify({"ok": False, "error": "Consultation request not found."}), 404
         return jsonify({"ok": True, "message": "Consultation request cancelled."})
 
+    @app.post("/api/customer/consultations/<int:msg_id>/pay")
+    @require_customer
+    def customer_pay_consultation(msg_id: int):
+        c = g.current_customer
+        body = _json_body()
+        amount = parse_amount(body.get("amount"), -1.0)
+        if amount is None or amount <= 0:
+            return jsonify({"ok": False, "error": "Please enter a valid payment amount."}), 400
+        payment_method = clean_str(body.get("paymentMethod"), 60)
+        if not payment_method or payment_method.lower() == "pay later":
+            return jsonify({"ok": False, "error": "Please select a payment method (e.g. bKash, Nagad, Card, Bank Transfer)."}), 400
+        payment_ref = clean_str(body.get("paymentRef"), 80)
+
+        updated, err = app.db.record_customer_payment(
+            msg_id,
+            customer_id=c["id"],
+            customer_email=c["email"],
+            amount=amount,
+            payment_method=payment_method,
+            payment_ref=payment_ref,
+        )
+        if err:
+            code = 404 if "not found" in err.lower() else 400
+            return jsonify({"ok": False, "error": err}), code
+        return jsonify({"ok": True, "item": updated, "message": f"Payment of ${amount:,.2f} recorded via {payment_method}."})
+
     # ---- Admin Authentication API ----------------------------------------
     @app.post("/api/admin/register")
     @auth_limiter.limit
@@ -402,10 +429,38 @@ def create_app(test_config: dict | None = None) -> Flask:
         if "adminNote" in body and body["adminNote"] is not None:
             admin_note = clean_str(body["adminNote"], 1000)
 
-        if status is None and admin_note is None:
-            return jsonify({"ok": False, "error": "Provide status or adminNote to update."}), 400
+        total_amount = None
+        if "totalAmount" in body and body["totalAmount"] is not None and body["totalAmount"] != "":
+            total_amount = parse_amount(body["totalAmount"], -1.0)
+            if total_amount is None:
+                return jsonify({"ok": False, "error": "Total amount must be a valid non-negative number."}), 400
 
-        updated = app.db.update_message(msg_id, status=status, admin_note=admin_note)
+        paid_amount = None
+        if "paidAmount" in body and body["paidAmount"] is not None and body["paidAmount"] != "":
+            paid_amount = parse_amount(body["paidAmount"], -1.0)
+            if paid_amount is None:
+                return jsonify({"ok": False, "error": "Paid amount must be a valid non-negative number."}), 400
+
+        payment_method = None
+        if "paymentMethod" in body and body["paymentMethod"] is not None:
+            payment_method = clean_str(body["paymentMethod"], 60)
+
+        payment_ref = None
+        if "paymentRef" in body and body["paymentRef"] is not None:
+            payment_ref = clean_str(body["paymentRef"], 80)
+
+        if all(v is None for v in (status, admin_note, total_amount, paid_amount, payment_method, payment_ref)):
+            return jsonify({"ok": False, "error": "Provide status, adminNote, or payment details to update."}), 400
+
+        updated = app.db.update_message(
+            msg_id,
+            status=status,
+            admin_note=admin_note,
+            total_amount=total_amount,
+            paid_amount=paid_amount,
+            payment_method=payment_method,
+            payment_ref=payment_ref,
+        )
         if not updated:
             return jsonify({"ok": False, "error": "Message not found."}), 404
         return jsonify({"ok": True, "item": updated})

@@ -112,6 +112,9 @@ class CloverApiTests(unittest.TestCase):
         self.assertEqual(len(msgs), 2)
         self.assertEqual(msgs[0]["name"], "Alan Turing")
         self.assertEqual(msgs[0]["plan"], "Scale Partner")
+        self.assertEqual(msgs[0]["totalAmount"], 4800.0)
+        self.assertEqual(msgs[0]["dueAmount"], 4800.0)
+        self.assertEqual(msgs[0]["paymentStatus"], "unpaid")
         self.assertEqual(msgs[1]["name"], "Ada Lovelace")
 
     def test_newsletter_validation_and_deduplication(self):
@@ -195,23 +198,61 @@ class CloverApiTests(unittest.TestCase):
         # Customer cannot access admin routes
         self.assertEqual(self.client.get("/api/admin/messages").status_code, 401)
 
-        # Customer books a new consultation inside dashboard
+        # Customer books a new consultation with a selected plan (unpaid initially)
         book = self.client.post(
             "/api/customer/consultations",
             json={
                 "title": "Q4 Digital Transformation",
                 "interest": "Digital Transformation",
+                "plan": "Scale Partner ($4,800/mo)",
                 "preferredDate": "2026-12-15",
                 "message": "Looking to modernize our CRM and marketing automation.",
             },
         )
         self.assertEqual(book.status_code, 201)
-        created_id = book.get_json()["item"]["id"]
+        created_item = book.get_json()["item"]
+        created_id = created_item["id"]
+        self.assertEqual(created_item["totalAmount"], 4800.0)
+        self.assertEqual(created_item["paidAmount"], 0.0)
+        self.assertEqual(created_item["dueAmount"], 4800.0)
+        self.assertEqual(created_item["paymentStatus"], "unpaid")
 
-        # Dashboard shows both the prior contact inquiry and the new booking
+        # Customer pays partial amount via bKash
+        partial_pay = self.client.post(
+            f"/api/customer/consultations/{created_id}/pay",
+            json={"amount": 1800, "paymentMethod": "bKash", "paymentRef": "TRX1001"},
+        )
+        self.assertEqual(partial_pay.status_code, 200)
+        p_item = partial_pay.get_json()["item"]
+        self.assertEqual(p_item["paidAmount"], 1800.0)
+        self.assertEqual(p_item["dueAmount"], 3000.0)
+        self.assertEqual(p_item["paymentStatus"], "partial")
+        self.assertEqual(p_item["paymentMethod"], "bKash")
+        self.assertEqual(p_item["paymentRef"], "TRX1001")
+
+        # Overpayment rejected
+        over_pay = self.client.post(
+            f"/api/customer/consultations/{created_id}/pay",
+            json={"amount": 5000, "paymentMethod": "Nagad"},
+        )
+        self.assertEqual(over_pay.status_code, 400)
+
+        # Dashboard shows both inquiries and accurate billing summary
         dash = self.client.get("/api/customer/dashboard").get_json()
         self.assertEqual(dash["stats"]["total"], 2)
         self.assertEqual(dash["stats"]["new"], 2)
+        self.assertEqual(dash["stats"]["billingTotal"], 4800.0)
+        self.assertEqual(dash["stats"]["billingPaid"], 1800.0)
+        self.assertEqual(dash["stats"]["billingDue"], 3000.0)
+
+        # Customer settles remaining due via Card
+        final_pay = self.client.post(
+            f"/api/customer/consultations/{created_id}/pay",
+            json={"amount": 3000, "paymentMethod": "Card (Visa/Mastercard)", "paymentRef": "CARD77"},
+        )
+        self.assertEqual(final_pay.status_code, 200)
+        self.assertEqual(final_pay.get_json()["item"]["paymentStatus"], "paid")
+        self.assertEqual(final_pay.get_json()["item"]["dueAmount"], 0.0)
 
         # Admin signs in, sees customer list, schedules consultation, and leaves advisor note
         admin_client = self.app.test_client()
@@ -225,9 +266,22 @@ class CloverApiTests(unittest.TestCase):
 
         patch_res = admin_client.patch(
             f"/api/admin/messages/{created_id}",
-            json={"status": "scheduled", "adminNote": "Confirmed for Dec 15 at 10:00 AM."},
+            json={
+                "status": "scheduled",
+                "adminNote": "Confirmed for Dec 15 at 10:00 AM.",
+                "totalAmount": 5000,
+                "paidAmount": 4800,
+                "paymentMethod": "Bank Transfer",
+            },
         )
         self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.get_json()["item"]["dueAmount"], 200.0)
+        self.assertEqual(patch_res.get_json()["item"]["paymentStatus"], "partial")
+
+        adm_stats = admin_client.get("/api/admin/stats").get_json()["stats"]
+        self.assertEqual(adm_stats["billingTotal"], 5000.0)
+        self.assertEqual(adm_stats["billingPaid"], 4800.0)
+        self.assertEqual(adm_stats["billingDue"], 200.0)
 
         # Customer immediately sees scheduled status and advisor note
         dash_after = self.client.get("/api/customer/dashboard").get_json()

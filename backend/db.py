@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from backend.seed_content import BLOG_POSTS_SEED, CASE_STUDIES_SEED, SERVICES_SEED
+from backend.validate import compute_payment_status
 
 
 def utc_now_iso() -> str:
@@ -15,6 +16,10 @@ def utc_now_iso() -> str:
 
 
 def _row_to_message(row: sqlite3.Row) -> dict:
+    keys = set(row.keys())
+    total_amount = round(float(row["total_amount"] or 0.0), 2) if "total_amount" in keys else 0.0
+    paid_amount = round(float(row["paid_amount"] or 0.0), 2) if "paid_amount" in keys else 0.0
+    due_amount = round(max(0.0, total_amount - paid_amount), 2)
     return {
         "id": row["id"],
         "customerId": row["customer_id"],
@@ -26,7 +31,14 @@ def _row_to_message(row: sqlite3.Row) -> dict:
         "companySize": row["company_size"],
         "location": row["location"],
         "interest": row["interest"],
-        "plan": row["plan"] if "plan" in row.keys() else "",
+        "plan": row["plan"] if "plan" in keys else "",
+        "totalAmount": total_amount,
+        "paidAmount": paid_amount,
+        "dueAmount": due_amount,
+        "paymentStatus": row["payment_status"] if "payment_status" in keys else compute_payment_status(total_amount, paid_amount),
+        "paymentMethod": row["payment_method"] if "payment_method" in keys else "",
+        "paymentRef": row["payment_ref"] if "payment_ref" in keys else "",
+        "paidAt": row["paid_at"] if "paid_at" in keys else None,
         "preferredDate": row["preferred_date"],
         "message": row["message"],
         "status": row["status"],
@@ -165,6 +177,12 @@ class Database:
                     location TEXT NOT NULL DEFAULT '',
                     interest TEXT NOT NULL DEFAULT '',
                     plan TEXT NOT NULL DEFAULT '',
+                    total_amount REAL NOT NULL DEFAULT 0,
+                    paid_amount REAL NOT NULL DEFAULT 0,
+                    payment_status TEXT NOT NULL DEFAULT 'unpaid',
+                    payment_method TEXT NOT NULL DEFAULT '',
+                    payment_ref TEXT NOT NULL DEFAULT '',
+                    paid_at TEXT,
                     preferred_date TEXT NOT NULL DEFAULT '',
                     message TEXT NOT NULL DEFAULT '',
                     status TEXT NOT NULL DEFAULT 'new',
@@ -229,6 +247,12 @@ class Database:
             self._ensure_column(conn, "messages", "customer_id", "INTEGER REFERENCES customers(id) ON DELETE SET NULL")
             self._ensure_column(conn, "messages", "title", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "messages", "plan", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "messages", "total_amount", "REAL NOT NULL DEFAULT 0")
+            self._ensure_column(conn, "messages", "paid_amount", "REAL NOT NULL DEFAULT 0")
+            self._ensure_column(conn, "messages", "payment_status", "TEXT NOT NULL DEFAULT 'unpaid'")
+            self._ensure_column(conn, "messages", "payment_method", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "messages", "payment_ref", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "messages", "paid_at", "TEXT")
             self._ensure_column(conn, "messages", "preferred_date", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "messages", "admin_note", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "messages", "updated_at", "TEXT")
@@ -311,6 +335,10 @@ class Database:
     # ---- Messages / Consultations -----------------------------------------
     def add_message(self, data: dict, customer_id: int | None = None) -> dict:
         created_at = utc_now_iso()
+        total_amount = round(float(data.get("totalAmount") or 0.0), 2)
+        paid_amount = round(float(data.get("paidAmount") or 0.0), 2)
+        payment_status = data.get("paymentStatus") or compute_payment_status(total_amount, paid_amount)
+        paid_at = created_at if paid_amount > 0 else None
         with self._connect() as conn:
             resolved_cid = customer_id
             if resolved_cid is None and data.get("email"):
@@ -321,9 +349,10 @@ class Database:
                 """
                 INSERT INTO messages (
                     customer_id, title, name, email, phone, company, company_size,
-                    location, interest, plan, preferred_date, message, status, admin_note,
-                    updated_at, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)
+                    location, interest, plan, total_amount, paid_amount, payment_status,
+                    payment_method, payment_ref, paid_at, preferred_date, message,
+                    status, admin_note, updated_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)
                 """,
                 (
                     resolved_cid,
@@ -336,6 +365,12 @@ class Database:
                     data.get("location", ""),
                     data.get("interest", ""),
                     data.get("plan", ""),
+                    total_amount,
+                    paid_amount,
+                    payment_status,
+                    data.get("paymentMethod", ""),
+                    data.get("paymentRef", ""),
+                    paid_at,
                     data.get("preferredDate", ""),
                     data.get("message", ""),
                     created_at,
@@ -377,26 +412,100 @@ class Database:
             rows = conn.execute(sql, params).fetchall()
             return [_row_to_message(r) for r in rows]
 
-    def update_message(self, msg_id: int, status: str | None = None, admin_note: str | None = None) -> dict | None:
-        updates = []
-        params: list = []
-        if status is not None:
-            updates.append("status = ?")
-            params.append(status)
-        if admin_note is not None:
-            updates.append("admin_note = ?")
-            params.append(admin_note)
-        if not updates:
-            return None
-        updates.append("updated_at = ?")
-        params.append(utc_now_iso())
-        params.append(msg_id)
+    def update_message(
+        self,
+        msg_id: int,
+        status: str | None = None,
+        admin_note: str | None = None,
+        total_amount: float | None = None,
+        paid_amount: float | None = None,
+        payment_method: str | None = None,
+        payment_ref: str | None = None,
+    ) -> dict | None:
         with self._connect() as conn:
-            cur = conn.execute(f"UPDATE messages SET {', '.join(updates)} WHERE id = ?", params)
-            if cur.rowcount == 0:
+            current = conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone()
+            if not current:
                 return None
+
+            updates = []
+            params: list = []
+            if status is not None:
+                updates.append("status = ?")
+                params.append(status)
+            if admin_note is not None:
+                updates.append("admin_note = ?")
+                params.append(admin_note)
+            if payment_method is not None:
+                updates.append("payment_method = ?")
+                params.append(payment_method)
+            if payment_ref is not None:
+                updates.append("payment_ref = ?")
+                params.append(payment_ref)
+
+            if total_amount is not None or paid_amount is not None:
+                new_total = round(total_amount if total_amount is not None else float(current["total_amount"] or 0.0), 2)
+                new_paid = round(paid_amount if paid_amount is not None else float(current["paid_amount"] or 0.0), 2)
+                if new_total > 0 and new_paid > new_total:
+                    new_paid = new_total
+                new_status = compute_payment_status(new_total, new_paid)
+                updates.extend(["total_amount = ?", "paid_amount = ?", "payment_status = ?"])
+                params.extend([new_total, new_paid, new_status])
+                if new_paid > 0:
+                    updates.append("paid_at = ?")
+                    params.append(utc_now_iso())
+
+            if not updates:
+                return None
+            updates.append("updated_at = ?")
+            params.append(utc_now_iso())
+            params.append(msg_id)
+            conn.execute(f"UPDATE messages SET {', '.join(updates)} WHERE id = ?", params)
             row = conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone()
             return _row_to_message(row)
+
+    def record_customer_payment(
+        self,
+        msg_id: int,
+        customer_id: int,
+        customer_email: str,
+        amount: float,
+        payment_method: str,
+        payment_ref: str = "",
+    ) -> tuple[dict | None, str | None]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM messages WHERE id = ? AND (customer_id = ? OR email = ?)",
+                (msg_id, customer_id, customer_email),
+            ).fetchone()
+            if not row:
+                return None, "Consultation request not found."
+
+            total_amount = round(float(row["total_amount"] or 0.0), 2)
+            paid_amount = round(float(row["paid_amount"] or 0.0), 2)
+            due_amount = round(max(0.0, total_amount - paid_amount), 2)
+            if total_amount <= 0:
+                return None, "No invoice amount set yet for this consultation."
+            if due_amount <= 0:
+                return None, "This consultation is already fully paid."
+            if amount <= 0:
+                return None, "Payment amount must be greater than zero."
+            if amount > due_amount:
+                return None, f"Payment amount exceeds remaining due (${due_amount:,.2f})."
+
+            new_paid = round(paid_amount + amount, 2)
+            new_status = compute_payment_status(total_amount, new_paid)
+            now = utc_now_iso()
+            conn.execute(
+                """
+                UPDATE messages
+                SET paid_amount = ?, payment_status = ?, payment_method = ?,
+                    payment_ref = ?, paid_at = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (new_paid, new_status, payment_method, payment_ref, now, now, msg_id),
+            )
+            updated = conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone()
+            return _row_to_message(updated), None
 
     def delete_message(self, msg_id: int, customer_id: int | None = None, customer_email: str | None = None) -> bool:
         with self._connect() as conn:
@@ -590,6 +699,12 @@ class Database:
             sub_total = conn.execute("SELECT COUNT(*) FROM subscribers").fetchone()[0]
             adm_total = conn.execute("SELECT COUNT(*) FROM admins").fetchone()[0]
             cust_total = conn.execute("SELECT COUNT(*) FROM customers").fetchone()[0]
+            billing_row = conn.execute(
+                "SELECT COALESCE(SUM(total_amount), 0) AS t, COALESCE(SUM(paid_amount), 0) AS p FROM messages"
+            ).fetchone()
+        billing_total = round(float(billing_row["t"] or 0.0), 2)
+        billing_paid = round(float(billing_row["p"] or 0.0), 2)
+        billing_due = round(max(0.0, billing_total - billing_paid), 2)
         return {
             "messagesTotal": msg_total,
             "messagesNew": msg_new,
@@ -599,6 +714,9 @@ class Database:
             "subscribersTotal": sub_total,
             "adminsTotal": adm_total,
             "customersTotal": cust_total,
+            "billingTotal": billing_total,
+            "billingPaid": billing_paid,
+            "billingDue": billing_due,
         }
 
     def get_customer_stats(self, customer_id: int, customer_email: str) -> dict:
@@ -607,8 +725,18 @@ class Database:
                 "SELECT status, COUNT(*) AS cnt FROM messages WHERE customer_id = ? OR email = ? GROUP BY status",
                 (customer_id, customer_email),
             ).fetchall()
+            billing_row = conn.execute(
+                """
+                SELECT COALESCE(SUM(total_amount), 0) AS t, COALESCE(SUM(paid_amount), 0) AS p
+                FROM messages WHERE customer_id = ? OR email = ?
+                """,
+                (customer_id, customer_email),
+            ).fetchone()
         counts = {r["status"]: r["cnt"] for r in rows}
         total = sum(counts.values())
+        billing_total = round(float(billing_row["t"] or 0.0), 2)
+        billing_paid = round(float(billing_row["p"] or 0.0), 2)
+        billing_due = round(max(0.0, billing_total - billing_paid), 2)
         return {
             "total": total,
             "new": counts.get("new", 0),
@@ -616,6 +744,9 @@ class Database:
             "scheduled": counts.get("scheduled", 0),
             "resolved": counts.get("resolved", 0),
             "active": counts.get("new", 0) + counts.get("in_progress", 0) + counts.get("scheduled", 0),
+            "billingTotal": billing_total,
+            "billingPaid": billing_paid,
+            "billingDue": billing_due,
         }
 
     # ---- Public CMS Content (Services, Case Studies, Blog) ----------------

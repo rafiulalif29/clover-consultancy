@@ -43,6 +43,36 @@
                 <select id="c-int" name="interest"><option value="">Select a service..</option><option>Business Strategy &amp; Planning</option><option>Marketing Consulting</option><option>Growth &amp; Scale Optimization</option><option>Digital Transformation</option><option>Organizational &amp; Team Alignment</option><option>Financial Modeling &amp; Advisory</option><option>Something else</option></select></div>
               <div class="field field--select field--full"><label for="c-plan">Preferred Plan / Package</label>
                 <select id="c-plan" name="plan"><option value="">Not sure yet — recommend during free call</option><option>Growth Sprint</option><option>Scale Partner</option><option>Enterprise Advisory</option><option>Custom Project Sprint</option></select></div>
+              <div class="billing-preview" id="contactBillingBox" data-billing-preview hidden>
+                <div class="billing-preview__top">
+                  <div class="billing-nums">
+                    <span>Total: <strong data-bill-total>$0</strong></span>
+                    <span class="paid-text">Paying Now: <strong data-bill-paid>$0</strong></span>
+                    <span class="due-text">Due: <strong data-bill-due>$0</strong></span>
+                  </div>
+                </div>
+                <div class="billing-fields" data-pay-fields>
+                  <div class="field field--select">
+                    <label for="c-pay-method">Payment Method</label>
+                    <select id="c-pay-method" name="paymentMethod">
+                      <option value="Pay Later">Pay Later (Keep Due)</option>
+                      <option value="bKash">bKash</option>
+                      <option value="Nagad">Nagad</option>
+                      <option value="Rocket">Rocket</option>
+                      <option value="Card (Visa/Mastercard)">Card (Visa/Mastercard)</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="c-pay-amount">Amount Paying Now ($)</label>
+                    <input id="c-pay-amount" name="paidAmount" type="number" min="0" step="0.01" placeholder="0">
+                  </div>
+                  <div class="field">
+                    <label for="c-pay-ref">Transaction / Ref ID</label>
+                    <input id="c-pay-ref" name="paymentRef" type="text" placeholder="Optional TrxID">
+                  </div>
+                </div>
+              </div>
               <div class="field field--full"><label for="c-msg">Custom Message</label><textarea id="c-msg" name="message" placeholder="Enter your message.."></textarea></div>
             </div>
             <button class="btn btn--dark btn--full" type="submit">Send Message</button>

@@ -313,6 +313,104 @@
     sel.appendChild(opt);
   }
 
+  var PLAN_PRICES = {
+    "growth sprint": 1950,
+    "growth sprint (monthly)": 1950,
+    "growth sprint ($1,950/mo)": 1950,
+    "growth sprint (quarterly)": 1650,
+    "scale partner": 4800,
+    "scale partner (monthly)": 4800,
+    "scale partner ($4,800/mo)": 4800,
+    "scale partner (quarterly)": 4080,
+    "enterprise advisory": 9500,
+    "enterprise advisory (monthly)": 9500,
+    "enterprise advisory ($9,500+/mo)": 9500,
+    "enterprise advisory (quarterly)": 8075,
+    "custom project sprint": 0
+  };
+  var PAYMENT_METHODS = [
+    "bKash",
+    "Nagad",
+    "Rocket",
+    "Card (Visa/Mastercard)",
+    "Bank Transfer",
+    "Cash"
+  ];
+
+  function planPrice(name) {
+    var key = (name || "").trim().toLowerCase();
+    if (!key) return 0;
+    if (Object.prototype.hasOwnProperty.call(PLAN_PRICES, key)) return PLAN_PRICES[key];
+    if (key.indexOf("growth sprint (quarterly)") === 0) return 1650;
+    if (key.indexOf("growth sprint") === 0) return 1950;
+    if (key.indexOf("scale partner (quarterly)") === 0) return 4080;
+    if (key.indexOf("scale partner") === 0) return 4800;
+    if (key.indexOf("enterprise advisory (quarterly)") === 0) return 8075;
+    if (key.indexOf("enterprise advisory") === 0) return 9500;
+    return 0;
+  }
+
+  function formatUSD(val) {
+    var n = Number(val || 0);
+    return "$" + n.toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  }
+
+  function initPlanBillingWidget(form) {
+    var box = form.querySelector("[data-billing-preview]");
+    var planSel = form.querySelector('select[name="plan"]');
+    if (!box || !planSel) return;
+    var methodSel = box.querySelector('select[name="paymentMethod"]');
+    var paidInput = box.querySelector('input[name="paidAmount"]');
+    var refInput = box.querySelector('input[name="paymentRef"]');
+    var totalEl = box.querySelector("[data-bill-total]");
+    var paidEl = box.querySelector("[data-bill-paid]");
+    var dueEl = box.querySelector("[data-bill-due]");
+    var fieldsWrap = box.querySelector("[data-pay-fields]");
+
+    function sync() {
+      var plan = planSel.value.trim();
+      var total = planPrice(plan);
+      if (!plan) {
+        box.hidden = true;
+        if (paidInput) paidInput.value = "";
+        return;
+      }
+      box.hidden = false;
+      var method = methodSel ? methodSel.value : "Pay Later";
+      var isPayLater = !method || method === "Pay Later";
+      if (fieldsWrap) fieldsWrap.hidden = total <= 0;
+      if (paidInput) {
+        paidInput.disabled = isPayLater || total <= 0;
+        if (isPayLater || total <= 0) {
+          paidInput.value = "0";
+        } else if (paidInput.value === "" || Number(paidInput.value) === 0) {
+          paidInput.value = String(total);
+        }
+        if (total > 0 && Number(paidInput.value) > total) {
+          paidInput.value = String(total);
+        }
+      }
+      if (refInput) refInput.disabled = isPayLater || total <= 0;
+
+      var paid = isPayLater ? 0 : Math.max(0, Math.min(total || 0, Number(paidInput && paidInput.value) || 0));
+      var due = Math.max(0, total - paid);
+      if (totalEl) totalEl.textContent = total > 0 ? formatUSD(total) : "Custom Quote";
+      if (paidEl) paidEl.textContent = formatUSD(paid);
+      if (dueEl) dueEl.textContent = total > 0 ? formatUSD(due) : "Quoted after review";
+    }
+
+    planSel.addEventListener("change", function () {
+      if (paidInput && methodSel && methodSel.value !== "Pay Later") {
+        var t = planPrice(planSel.value);
+        paidInput.value = t > 0 ? String(t) : "0";
+      }
+      sync();
+    });
+    if (methodSel) methodSel.addEventListener("change", sync);
+    if (paidInput) paidInput.addEventListener("input", sync);
+    sync();
+  }
+
   function prefillServiceFromQuery() {
     prefillSelectFromParam("service", "interest");
     prefillSelectFromParam("plan", "plan");
@@ -347,6 +445,7 @@
   function initForms() {
     prefillServiceFromQuery();
     document.querySelectorAll("form[data-validate]").forEach(function (form) {
+      initPlanBillingWidget(form);
       var status = form.querySelector(".form-status");
       form.addEventListener("submit", function (e) {
         e.preventDefault();
@@ -380,8 +479,13 @@
           status.classList.add("show");
         }
         postJSON("/api/contact", data).then(function (r) {
-          if (r.ok) { show(r.body.message || "Thanks! Your message has been received.", false, true); form.reset(); }
-          else { show((r.body.errors && r.body.errors.email) || r.body.error || "Sorry, something went wrong. Please try again.", true, false); }
+          if (r.ok) {
+            show(r.body.message || "Thanks! Your message has been received.", false, true);
+            form.reset();
+            var bp = form.querySelector("[data-billing-preview]");
+            if (bp) bp.hidden = true;
+          }
+          else { show((r.body.errors && (r.body.errors.email || r.body.errors.paymentMethod || r.body.errors.paidAmount)) || r.body.error || "Sorry, something went wrong. Please try again.", true, false); }
         }).catch(function () {
           show("Couldn\u2019t reach the server. Start the backend server and try again.", true, false);
         }).then(function () { btn.disabled = false; btn.textContent = label; });
@@ -425,7 +529,10 @@
   window.Clover = {
     apiBase: API_BASE,
     icon: icon,
-    hydrateIcons: hydrateIcons
+    hydrateIcons: hydrateIcons,
+    planPrice: planPrice,
+    formatUSD: formatUSD,
+    paymentMethods: PAYMENT_METHODS
   };
 
   function init() {

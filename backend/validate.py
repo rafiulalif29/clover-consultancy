@@ -4,6 +4,72 @@ import re
 
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
 VALID_MESSAGE_STATUSES = {"new", "in_progress", "scheduled", "resolved"}
+VALID_PAYMENT_STATUSES = {"unpaid", "partial", "paid"}
+VALID_PAYMENT_METHODS = [
+    "bKash",
+    "Nagad",
+    "Rocket",
+    "Card (Visa/Mastercard)",
+    "Bank Transfer",
+    "Cash",
+    "Pay Later",
+]
+
+PLAN_PRICE_MAP = {
+    "growth sprint": 1950.0,
+    "growth sprint (monthly)": 1950.0,
+    "growth sprint ($1,950/mo)": 1950.0,
+    "growth sprint (quarterly)": 1650.0,
+    "scale partner": 4800.0,
+    "scale partner (monthly)": 4800.0,
+    "scale partner ($4,800/mo)": 4800.0,
+    "scale partner (quarterly)": 4080.0,
+    "enterprise advisory": 9500.0,
+    "enterprise advisory (monthly)": 9500.0,
+    "enterprise advisory ($9,500+/mo)": 9500.0,
+    "enterprise advisory (quarterly)": 8075.0,
+    "custom project sprint": 0.0,
+}
+
+
+def resolve_plan_price(plan_name: str) -> float:
+    """Return the default USD price for a selected plan name, or 0.0 if custom/unset."""
+    key = (plan_name or "").strip().lower()
+    if key in PLAN_PRICE_MAP:
+        return PLAN_PRICE_MAP[key]
+    for prefix, price in (
+        ("growth sprint (quarterly)", 1650.0),
+        ("growth sprint", 1950.0),
+        ("scale partner (quarterly)", 4080.0),
+        ("scale partner", 4800.0),
+        ("enterprise advisory (quarterly)", 8075.0),
+        ("enterprise advisory", 9500.0),
+    ):
+        if key.startswith(prefix):
+            return price
+    return 0.0
+
+
+def parse_amount(value, default: float = 0.0) -> float | None:
+    """Parse a non-negative monetary amount, or return None if invalid."""
+    if value is None or value == "":
+        return default
+    try:
+        num = round(float(value), 2)
+    except (TypeError, ValueError):
+        return None
+    if num < 0 or num > 1_000_000:
+        return None
+    return num
+
+
+def compute_payment_status(total_amount: float, paid_amount: float) -> str:
+    """Derive payment status ('unpaid', 'partial', or 'paid') from amounts."""
+    if total_amount > 0 and paid_amount >= total_amount:
+        return "paid"
+    if paid_amount > 0:
+        return "partial"
+    return "unpaid"
 
 
 def clean_str(value, max_len: int) -> str:
@@ -52,6 +118,20 @@ def validate_contact(body, require_message: bool = False) -> tuple[dict[str, str
     if require_message and len(message) < 5:
         errors["message"] = "Please provide at least a brief summary (5+ characters)."
 
+    plan = clean_str(b.get("plan"), 80)
+    total_amount = resolve_plan_price(plan)
+    paid_amount = parse_amount(b.get("paidAmount"), 0.0)
+    if paid_amount is None:
+        errors["paidAmount"] = "Paid amount must be a valid non-negative number."
+        paid_amount = 0.0
+    if total_amount > 0 and paid_amount > total_amount:
+        paid_amount = total_amount
+
+    payment_method = clean_str(b.get("paymentMethod"), 60)
+    payment_ref = clean_str(b.get("paymentRef"), 80)
+    if paid_amount > 0 and not payment_method:
+        errors["paymentMethod"] = "Please select a payment method."
+
     data = {
         "title": clean_str(b.get("title"), 120),
         "name": full_name,
@@ -61,7 +141,12 @@ def validate_contact(body, require_message: bool = False) -> tuple[dict[str, str
         "companySize": clean_str(b.get("companySize"), 40),
         "location": clean_str(b.get("location"), 120),
         "interest": clean_str(b.get("interest"), 120),
-        "plan": clean_str(b.get("plan"), 80),
+        "plan": plan,
+        "totalAmount": total_amount,
+        "paidAmount": paid_amount,
+        "paymentStatus": compute_payment_status(total_amount, paid_amount),
+        "paymentMethod": payment_method,
+        "paymentRef": payment_ref,
         "preferredDate": clean_str(b.get("preferredDate"), 40),
         "message": message,
     }

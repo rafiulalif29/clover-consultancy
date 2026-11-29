@@ -209,6 +209,71 @@
     }
     .btn-danger-link:hover { background: #fbd2ce; }
 
+    .billing-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .billing-stat {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .billing-stat small { font-size: 13px; color: var(--muted); }
+    .billing-stat strong { font-size: 22px; font-weight: 600; }
+    .billing-stat--due strong { color: #b42318; }
+    .billing-stat--paid strong { color: #1f5c1b; }
+
+    .pay-card {
+      background: #fff;
+      border: 1px solid #dfd9fa;
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: grid;
+      gap: 10px;
+    }
+    .pay-card__row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .pay-inline-form {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding-top: 8px;
+      border-top: 1px dashed var(--line);
+    }
+    .pay-inline-form select,
+    .pay-inline-form input {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      background: #fafafa;
+    }
+    .pay-inline-form input[type="number"] { width: 120px; }
+    .pay-inline-form input[type="text"] { flex: 1; min-width: 150px; }
+    .btn-pay {
+      background: var(--grad);
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    @media (max-width: 720px) { .billing-strip { grid-template-columns: 1fr; } }
+
     .empty-state {
       text-align: center;
       color: var(--muted);
@@ -294,6 +359,12 @@
       <div class="kpi-card c-green"><small>Completed</small><strong id="statResolved">0</strong></div>
     </div>
 
+    <div class="billing-strip">
+      <div class="billing-stat"><small>Total Plan Value</small><strong id="billTotal">$0</strong></div>
+      <div class="billing-stat billing-stat--paid"><small>Total Paid</small><strong id="billPaid">$0</strong></div>
+      <div class="billing-stat billing-stat--due"><small>Total Due</small><strong id="billDue">$0</strong></div>
+    </div>
+
     <div class="panel">
       <div class="dash-tabs" role="tablist">
         <button type="button" class="dash-tab is-active" data-panel="consultations">My Consultations (<span id="tabCount">0</span>)</button>
@@ -360,6 +431,36 @@
                 <option>Enterprise Advisory ($9,500+/mo)</option>
                 <option>Custom Project Sprint</option>
               </select>
+            </div>
+            <div class="billing-preview" id="bookBillingBox" hidden>
+              <div class="billing-preview__top">
+                <div class="billing-nums">
+                  <span>Plan Total: <strong id="bkBillTotal">$0</strong></span>
+                  <span class="paid-text">Paying Now: <strong id="bkBillPaid">$0</strong></span>
+                  <span class="due-text">Remaining Due: <strong id="bkBillDue">$0</strong></span>
+                </div>
+              </div>
+              <div class="billing-fields" id="bkPayFields">
+                <div class="field field--select">
+                  <label for="b-pay-method">Payment Method</label>
+                  <select id="b-pay-method" name="paymentMethod">
+                    <option value="Pay Later">Pay Later (Keep Due)</option>
+                    <option value="bKash">bKash</option>
+                    <option value="Nagad">Nagad</option>
+                    <option value="Rocket">Rocket</option>
+                    <option value="Card (Visa/Mastercard)">Card (Visa/Mastercard)</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="b-pay-amount">Amount Paying Now ($)</label>
+                  <input id="b-pay-amount" name="paidAmount" type="number" min="0" step="0.01" placeholder="0">
+                </div>
+                <div class="field">
+                  <label for="b-pay-ref">Transaction / Ref ID</label>
+                  <input id="b-pay-ref" name="paymentRef" type="text" placeholder="Optional TrxID">
+                </div>
+              </div>
             </div>
             <div class="field field--full">
               <label for="b-message">Project Goals &amp; Challenges*</label>
@@ -484,6 +585,52 @@
         return isNaN(d.getTime()) ? iso : d.toLocaleString();
       }
 
+      function fmtUSD(v) {
+        var n = Number(v || 0);
+        return "$" + n.toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+      }
+
+      function getPlanPrice(name) {
+        var k = (name || "").trim().toLowerCase();
+        if (k.indexOf("growth sprint (quarterly)") === 0) return 1650;
+        if (k.indexOf("growth sprint") === 0) return 1950;
+        if (k.indexOf("scale partner (quarterly)") === 0) return 4080;
+        if (k.indexOf("scale partner") === 0) return 4800;
+        if (k.indexOf("enterprise advisory (quarterly)") === 0) return 8075;
+        if (k.indexOf("enterprise advisory") === 0) return 9500;
+        return 0;
+      }
+
+      function syncBookBilling() {
+        var plan = el("b-plan").value.trim();
+        var box = el("bookBillingBox");
+        var total = getPlanPrice(plan);
+        if (!plan) {
+          box.hidden = true;
+          el("b-pay-amount").value = "";
+          return;
+        }
+        box.hidden = false;
+        el("bkPayFields").hidden = total <= 0;
+        var method = el("b-pay-method").value;
+        var isLater = !method || method === "Pay Later";
+        el("b-pay-amount").disabled = isLater || total <= 0;
+        el("b-pay-ref").disabled = isLater || total <= 0;
+        if (isLater || total <= 0) {
+          el("b-pay-amount").value = "0";
+        } else if (el("b-pay-amount").value === "" || Number(el("b-pay-amount").value) === 0) {
+          el("b-pay-amount").value = String(total);
+        }
+        if (total > 0 && Number(el("b-pay-amount").value) > total) {
+          el("b-pay-amount").value = String(total);
+        }
+        var paid = isLater ? 0 : Math.max(0, Math.min(total || 0, Number(el("b-pay-amount").value) || 0));
+        var due = Math.max(0, total - paid);
+        el("bkBillTotal").textContent = total > 0 ? fmtUSD(total) : "Custom Quote";
+        el("bkBillPaid").textContent = fmtUSD(paid);
+        el("bkBillDue").textContent = total > 0 ? fmtUSD(due) : "Quoted after review";
+      }
+
       function node(tag, cls, text) {
         var n = document.createElement(tag);
         if (cls) n.className = cls;
@@ -558,6 +705,89 @@
             card.appendChild(noteBox);
           }
 
+          if (item.plan || item.totalAmount > 0 || item.paidAmount > 0) {
+            var payCard = node("div", "pay-card");
+            var payTop = node("div", "pay-card__row");
+            var nums = node("div", "billing-nums");
+            if (item.totalAmount > 0) {
+              var sTot = node("span", "", "Total: "); sTot.appendChild(node("strong", "", fmtUSD(item.totalAmount)));
+              var sPaid = node("span", "paid-text", "Paid: "); sPaid.appendChild(node("strong", "", fmtUSD(item.paidAmount)));
+              var sDue = node("span", "due-text", "Due: "); sDue.appendChild(node("strong", "", fmtUSD(item.dueAmount)));
+              nums.appendChild(sTot);
+              nums.appendChild(sPaid);
+              nums.appendChild(sDue);
+            } else {
+              nums.appendChild(node("span", "", "Plan: " + item.plan + " (Custom quote pending)"));
+            }
+            if (item.paymentMethod) {
+              var mText = "Method: " + item.paymentMethod + (item.paymentRef ? " (" + item.paymentRef + ")" : "");
+              nums.appendChild(node("span", "", mText));
+            }
+            payTop.appendChild(nums);
+
+            var payRight = node("div", "");
+            payRight.style.display = "flex";
+            payRight.style.gap = "8px";
+            payRight.style.alignItems = "center";
+            var pStatus = item.paymentStatus || "unpaid";
+            var pLabel = pStatus === "paid" ? "Paid" : (pStatus === "partial" ? "Partial" : (item.totalAmount > 0 ? "Due" : "Quote Pending"));
+            payRight.appendChild(node("span", "pay-badge pay-badge--" + pStatus, pLabel));
+
+            var payForm = null;
+            if (item.dueAmount > 0) {
+              var togglePayBtn = node("button", "btn-pay", "Pay Now (" + fmtUSD(item.dueAmount) + ")");
+              togglePayBtn.type = "button";
+              payRight.appendChild(togglePayBtn);
+
+              payForm = node("form", "pay-inline-form");
+              payForm.hidden = true;
+              var mSel = document.createElement("select");
+              mSel.setAttribute("aria-label", "Payment method");
+              ["bKash", "Nagad", "Rocket", "Card (Visa/Mastercard)", "Bank Transfer"].forEach(function (pm) {
+                var o = document.createElement("option");
+                o.value = pm; o.textContent = pm;
+                if (item.paymentMethod === pm) o.selected = true;
+                mSel.appendChild(o);
+              });
+              var amtIn = document.createElement("input");
+              amtIn.type = "number"; amtIn.min = "1"; amtIn.max = String(item.dueAmount); amtIn.step = "0.01";
+              amtIn.value = String(item.dueAmount);
+              amtIn.setAttribute("aria-label", "Payment amount");
+              var refIn = document.createElement("input");
+              refIn.type = "text"; refIn.placeholder = "Transaction / Ref ID (optional)";
+              var submitPay = node("button", "btn-pay", "Confirm Payment");
+              submitPay.type = "submit";
+
+              payForm.appendChild(mSel);
+              payForm.appendChild(amtIn);
+              payForm.appendChild(refIn);
+              payForm.appendChild(submitPay);
+
+              togglePayBtn.addEventListener("click", function () {
+                payForm.hidden = !payForm.hidden;
+              });
+              payForm.addEventListener("submit", function (ev) {
+                ev.preventDefault();
+                submitPay.disabled = true;
+                api("/api/customer/consultations/" + item.id + "/pay", {
+                  method: "POST",
+                  body: {
+                    amount: Number(amtIn.value),
+                    paymentMethod: mSel.value,
+                    paymentRef: refIn.value.trim()
+                  }
+                }).then(loadDashboard).catch(function (err) {
+                  alert(err.message);
+                }).then(function () { submitPay.disabled = false; });
+              });
+            }
+
+            payTop.appendChild(payRight);
+            payCard.appendChild(payTop);
+            if (payForm) payCard.appendChild(payForm);
+            card.appendChild(payCard);
+          }
+
           var meta = node("div", "item-card__meta");
           if (item.interest) meta.appendChild(node("span", "meta-pill", item.interest));
           if (item.plan) meta.appendChild(node("span", "meta-pill", "Plan: " + item.plan));
@@ -581,6 +811,9 @@
           el("statActive").textContent = res.stats.active;
           el("statScheduled").textContent = res.stats.scheduled;
           el("statResolved").textContent = res.stats.resolved;
+          el("billTotal").textContent = fmtUSD(res.stats.billingTotal);
+          el("billPaid").textContent = fmtUSD(res.stats.billingPaid);
+          el("billDue").textContent = fmtUSD(res.stats.billingDue);
           el("tabCount").textContent = res.consultations.length;
 
           renderConsultations();
@@ -603,6 +836,15 @@
       el("refreshBtn").addEventListener("click", loadDashboard);
       el("statusFilter").addEventListener("change", loadDashboard);
       el("searchInput").addEventListener("input", loadDashboard);
+      el("b-plan").addEventListener("change", function () {
+        if (el("b-pay-method").value !== "Pay Later") {
+          var p = getPlanPrice(el("b-plan").value);
+          el("b-pay-amount").value = p > 0 ? String(p) : "0";
+        }
+        syncBookBilling();
+      });
+      el("b-pay-method").addEventListener("change", syncBookBilling);
+      el("b-pay-amount").addEventListener("input", syncBookBilling);
 
       el("bookForm").addEventListener("submit", function (e) {
         e.preventDefault();
@@ -615,12 +857,16 @@
             title: el("b-title").value.trim(),
             interest: el("b-interest").value,
             plan: el("b-plan").value,
+            paymentMethod: el("b-plan").value ? el("b-pay-method").value : "",
+            paidAmount: el("b-plan").value && el("b-pay-method").value !== "Pay Later" ? Number(el("b-pay-amount").value || 0) : 0,
+            paymentRef: el("b-plan").value && el("b-pay-method").value !== "Pay Later" ? el("b-pay-ref").value.trim() : "",
             preferredDate: el("b-date").value,
             companySize: el("b-size").value,
             message: el("b-message").value.trim()
           }
         }).then(function (res) {
           el("bookForm").reset();
+          syncBookBilling();
           showStatus("bookStatus", res.message || "Request submitted!", false);
           return loadDashboard().then(function () { switchPanel("consultations"); });
         }).catch(function (err) {

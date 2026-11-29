@@ -586,3 +586,52 @@ a:hover > .arrow-circle, .arrow-circle:hover { transform: rotate(45deg); }
 .pricing-card__foot { margin-top: auto; padding-top: 8px; }
 .pricing-card__foot .btn { width: 100%; }
 .pricing-note { text-align: center; margin-top: 22px; font-size: 13px; color: var(--muted); }
+
+/* 18. BILLING & PAYMENT WIDGETS -------------------------------------------- */
+.billing-preview {
+  grid-column: 1 / -1;
+  background: #fff;
+  border: 1px solid #d9d3f8;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 12px;
+}
+.billing-preview[hidden] { display: none; }
+.billing-preview__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.billing-nums {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.billing-nums span strong { font-weight: 600; color: var(--ink); }
+.billing-nums .due-text strong { color: #b42318; }
+.billing-nums .paid-text strong { color: #1f5c1b; }
+.billing-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+.billing-fields[hidden] { display: none; }
+.pay-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.pay-badge--paid { background: #e2f5e1; color: #1f5c1b; }
+.pay-badge--partial { background: #fff1db; color: #8c5500; }
+.pay-badge--unpaid { background: #fde8e6; color: #9e2218; }
+@media (max-width: 700px) {
+  .billing-fields { grid-template-columns: 1fr; }
+}

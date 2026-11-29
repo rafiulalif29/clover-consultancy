@@ -319,6 +319,48 @@
       font-weight: 500;
     }
     .btn-danger-link:hover { background: #fbd2ce; }
+    .billing-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .billing-stat {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .billing-stat small { font-size: 13px; color: var(--muted); }
+    .billing-stat strong { font-size: 22px; font-weight: 600; }
+    .billing-stat--paid strong { color: #1f5c1b; }
+    .billing-stat--due strong { color: #b42318; }
+    .pay-admin-box {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 10px 12px;
+      background: #fff;
+      border: 1px solid #e5e0fb;
+      border-radius: 10px;
+    }
+    .pay-admin-box input,
+    .pay-admin-box select {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      background: #fafafa;
+    }
+    .pay-admin-box input[type="number"] { width: 108px; }
+    .pay-admin-box input[type="text"] { width: 135px; }
+    .pay-admin-label { font-size: 11px; color: var(--muted); font-weight: 500; }
+    @media (max-width: 720px) { .billing-strip { grid-template-columns: 1fr; } }
     .empty-state {
       text-align: center;
       color: var(--muted);
@@ -433,6 +475,12 @@
         <div class="kpi-card c-salmon"><small>New Inquiries</small><strong id="statNew">0</strong></div>
         <div class="kpi-card c-green"><small>Newsletter Subscribers</small><strong id="statSubs">0</strong></div>
         <div class="kpi-card c-peri"><small>Registered Customers</small><strong id="statCustomers">0</strong></div>
+      </div>
+
+      <div class="billing-strip">
+        <div class="billing-stat"><small>Total Billed</small><strong id="statBillTotal">$0</strong></div>
+        <div class="billing-stat billing-stat--paid"><small>Total Collected</small><strong id="statBillPaid">$0</strong></div>
+        <div class="billing-stat billing-stat--due"><small>Pending Due</small><strong id="statBillDue">$0</strong></div>
       </div>
 
       <div class="panel">
@@ -570,6 +618,11 @@
         return isNaN(d.getTime()) ? iso : d.toLocaleString();
       }
 
+      function fmtUSD(v) {
+        var n = Number(v || 0);
+        return "$" + n.toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+      }
+
       function showAuthAlert(msg, isOk) {
         el("authErr").classList.remove("show");
         el("authOk").classList.remove("show");
@@ -634,6 +687,11 @@
           left.appendChild(mail);
 
           var right = createNode("div", "item-actions");
+          if (m.plan || m.totalAmount > 0 || m.paidAmount > 0) {
+            var pStatus = m.paymentStatus || "unpaid";
+            var pLabel = pStatus === "paid" ? "Paid" : (pStatus === "partial" ? "Partial" : (m.totalAmount > 0 ? "Due " + fmtUSD(m.dueAmount) : "Quote Pending"));
+            right.appendChild(createNode("span", "pay-badge pay-badge--" + pStatus, pLabel));
+          }
           var badge = createNode("span", "status-badge status-" + m.status, m.status.replace("_", " "));
 
           var select = document.createElement("select");
@@ -674,6 +732,68 @@
           });
           meta.appendChild(createNode("span", "", "Received " + fmtDate(m.createdAt)));
 
+          var paySummary = createNode("div", "billing-nums");
+          var sTot = createNode("span", "", "Total: "); sTot.appendChild(createNode("strong", "", fmtUSD(m.totalAmount)));
+          var sPaid = createNode("span", "paid-text", "Paid: "); sPaid.appendChild(createNode("strong", "", fmtUSD(m.paidAmount)));
+          var sDue = createNode("span", "due-text", "Due: "); sDue.appendChild(createNode("strong", "", fmtUSD(m.dueAmount)));
+          paySummary.appendChild(sTot);
+          paySummary.appendChild(sPaid);
+          paySummary.appendChild(sDue);
+          if (m.paymentMethod) {
+            paySummary.appendChild(createNode("span", "", "Method: " + m.paymentMethod + (m.paymentRef ? " (" + m.paymentRef + ")" : "")));
+          }
+
+          var payEdit = createNode("div", "pay-admin-box");
+          var lTot = createNode("span", "pay-admin-label", "Total $");
+          var inTot = document.createElement("input");
+          inTot.type = "number"; inTot.min = "0"; inTot.step = "0.01";
+          inTot.value = String(m.totalAmount || 0);
+          inTot.setAttribute("aria-label", "Total amount");
+
+          var lPaid = createNode("span", "pay-admin-label", "Paid $");
+          var inPaid = document.createElement("input");
+          inPaid.type = "number"; inPaid.min = "0"; inPaid.step = "0.01";
+          inPaid.value = String(m.paidAmount || 0);
+          inPaid.setAttribute("aria-label", "Paid amount");
+
+          var selMethod = document.createElement("select");
+          selMethod.setAttribute("aria-label", "Payment method");
+          ["", "Pay Later", "bKash", "Nagad", "Rocket", "Card (Visa/Mastercard)", "Bank Transfer", "Cash"].forEach(function (pm) {
+            var o = document.createElement("option");
+            o.value = pm; o.textContent = pm || "Payment Method..";
+            if ((m.paymentMethod || "") === pm) o.selected = true;
+            selMethod.appendChild(o);
+          });
+
+          var inRef = document.createElement("input");
+          inRef.type = "text"; inRef.placeholder = "TrxID / Ref";
+          inRef.value = m.paymentRef || "";
+
+          var savePayBtn = createNode("button", "btn-note", "Save Payment");
+          savePayBtn.type = "button";
+          savePayBtn.addEventListener("click", function () {
+            savePayBtn.disabled = true;
+            api("/api/admin/messages/" + m.id, {
+              method: "PATCH",
+              body: {
+                totalAmount: Number(inTot.value || 0),
+                paidAmount: Number(inPaid.value || 0),
+                paymentMethod: selMethod.value,
+                paymentRef: inRef.value.trim()
+              }
+            }).then(loadDashboard)
+              .catch(function (e) { showDashErr(e.message); })
+              .then(function () { savePayBtn.disabled = false; });
+          });
+
+          payEdit.appendChild(lTot);
+          payEdit.appendChild(inTot);
+          payEdit.appendChild(lPaid);
+          payEdit.appendChild(inPaid);
+          payEdit.appendChild(selMethod);
+          payEdit.appendChild(inRef);
+          payEdit.appendChild(savePayBtn);
+
           var noteRow = createNode("div", "note-box");
           var noteInput = document.createElement("input");
           noteInput.type = "text";
@@ -694,6 +814,8 @@
           card.appendChild(top);
           card.appendChild(body);
           card.appendChild(meta);
+          if (m.plan || m.totalAmount > 0 || m.paidAmount > 0) card.appendChild(paySummary);
+          card.appendChild(payEdit);
           card.appendChild(noteRow);
           box.appendChild(card);
         });
@@ -835,6 +957,9 @@
           el("statNew").textContent = stats.messagesNew;
           el("statSubs").textContent = stats.subscribersTotal;
           el("statCustomers").textContent = stats.customersTotal;
+          el("statBillTotal").textContent = fmtUSD(stats.billingTotal);
+          el("statBillPaid").textContent = fmtUSD(stats.billingPaid);
+          el("statBillDue").textContent = fmtUSD(stats.billingDue);
 
           el("tabMsgCount").textContent = state.messages.length;
           el("tabCustCount").textContent = state.customers.length;
