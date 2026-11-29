@@ -616,10 +616,29 @@ a:hover > .arrow-circle, .arrow-circle:hover { transform: rotate(45deg); }
 .billing-nums .paid-text strong { color: #1f5c1b; }
 .billing-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+.billing-fields .field[hidden] { display: none; }
 .billing-fields[hidden] { display: none; }
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #e8f8e7;
+  color: #1f5c1b;
+  font-size: 12px;
+  font-weight: 600;
+}
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #28a745;
+  box-shadow: 0 0 0 3px rgba(40, 167, 69, .2);
+}
 .pay-badge {
   display: inline-block;
   padding: 4px 10px;

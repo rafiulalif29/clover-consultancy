@@ -329,6 +329,7 @@
         <span class="pill">Client Portal</span>
       </div>
       <div class="portal-topbar__right">
+        <span class="live-pill" id="liveBadge" title="Auto-updating in real time"><span class="live-dot"></span>Live</span>
         <div class="user-chip">
           <strong id="chipName">Client</strong>
           <span id="chipCompany"></span>
@@ -456,6 +457,10 @@
                   <label for="b-pay-amount">Amount Paying Now ($)</label>
                   <input id="b-pay-amount" name="paidAmount" type="number" min="0" step="0.01" placeholder="0">
                 </div>
+                <div class="field" id="bkPayAcctWrap" hidden>
+                  <label for="b-pay-account" id="bkPayAcctLabel">Mobile / Card Number*</label>
+                  <input id="b-pay-account" name="paymentAccount" type="text" placeholder="01XXXXXXXXX">
+                </div>
                 <div class="field">
                   <label for="b-pay-ref">Transaction / Ref ID</label>
                   <input id="b-pay-ref" name="paymentRef" type="text" placeholder="Optional TrxID">
@@ -546,8 +551,35 @@
       var state = {
         token: sessionStorage.getItem(TOKEN_KEY) || "",
         customer: null,
-        consultations: []
+        consultations: [],
+        syncVersion: "",
+        pendingSync: false
       };
+      var rtChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("clover_realtime") : null;
+      function notifyRealtime() {
+        if (rtChannel) { try { rtChannel.postMessage({ type: "sync" }); } catch (_) {} }
+      }
+      function configurePayAccountInput(method, labelEl, inputEl, wrapEl) {
+        var m = (method || "").trim();
+        var mLow = m.toLowerCase();
+        var isLater = !m || m === "Pay Later";
+        if (wrapEl) wrapEl.hidden = isLater;
+        inputEl.disabled = isLater;
+        if (isLater) { inputEl.value = ""; return; }
+        if (mLow === "bkash" || mLow === "nagad" || mLow === "rocket") {
+          if (labelEl) labelEl.textContent = m + " Mobile Number*";
+          inputEl.type = "tel";
+          inputEl.placeholder = m + " Mobile Number (01XXXXXXXXX)";
+        } else if (mLow.indexOf("card") === 0) {
+          if (labelEl) labelEl.textContent = "Card Number*";
+          inputEl.type = "text";
+          inputEl.placeholder = "Card Number (XXXX XXXX XXXX XXXX)";
+        } else {
+          if (labelEl) labelEl.textContent = "Account / Note (optional)";
+          inputEl.type = "text";
+          inputEl.placeholder = "Account / Note (optional)";
+        }
+      }
 
       function el(id) { return document.getElementById(id); }
 
@@ -624,6 +656,7 @@
         if (total > 0 && Number(el("b-pay-amount").value) > total) {
           el("b-pay-amount").value = String(total);
         }
+        configurePayAccountInput(total > 0 ? method : "Pay Later", el("bkPayAcctLabel"), el("b-pay-account"), el("bkPayAcctWrap"));
         var paid = isLater ? 0 : Math.max(0, Math.min(total || 0, Number(el("b-pay-amount").value) || 0));
         var due = Math.max(0, total - paid);
         el("bkBillTotal").textContent = total > 0 ? fmtUSD(total) : "Custom Quote";
@@ -688,7 +721,7 @@
             cancelBtn.addEventListener("click", function () {
               if (!confirm("Cancel this consultation request?")) return;
               api("/api/customer/consultations/" + item.id, { method: "DELETE" })
-                .then(loadDashboard)
+                .then(function () { notifyRealtime(); return loadDashboard(); })
                 .catch(function (err) { alert(err.message); });
             });
             right.appendChild(cancelBtn);
@@ -720,8 +753,9 @@
               nums.appendChild(node("span", "", "Plan: " + item.plan + " (Custom quote pending)"));
             }
             if (item.paymentMethod) {
-              var mText = "Method: " + item.paymentMethod + (item.paymentRef ? " (" + item.paymentRef + ")" : "");
-              nums.appendChild(node("span", "", mText));
+              var acctPart = item.paymentAccount ? " · " + item.paymentAccount : "";
+              var refPart = item.paymentRef ? " (Ref: " + item.paymentRef + ")" : "";
+              nums.appendChild(node("span", "", "Method: " + item.paymentMethod + acctPart + refPart));
             }
             payTop.appendChild(nums);
 
@@ -753,13 +787,21 @@
               amtIn.type = "number"; amtIn.min = "1"; amtIn.max = String(item.dueAmount); amtIn.step = "0.01";
               amtIn.value = String(item.dueAmount);
               amtIn.setAttribute("aria-label", "Payment amount");
+              var acctIn = document.createElement("input");
+              acctIn.type = "text";
+              acctIn.setAttribute("aria-label", "Mobile or card number");
+              configurePayAccountInput(mSel.value, null, acctIn, null);
+              mSel.addEventListener("change", function () {
+                configurePayAccountInput(mSel.value, null, acctIn, null);
+              });
               var refIn = document.createElement("input");
-              refIn.type = "text"; refIn.placeholder = "Transaction / Ref ID (optional)";
+              refIn.type = "text"; refIn.placeholder = "TrxID / Ref (optional)";
               var submitPay = node("button", "btn-pay", "Confirm Payment");
               submitPay.type = "submit";
 
               payForm.appendChild(mSel);
               payForm.appendChild(amtIn);
+              payForm.appendChild(acctIn);
               payForm.appendChild(refIn);
               payForm.appendChild(submitPay);
 
@@ -774,9 +816,13 @@
                   body: {
                     amount: Number(amtIn.value),
                     paymentMethod: mSel.value,
+                    paymentAccount: acctIn.value.trim(),
                     paymentRef: refIn.value.trim()
                   }
-                }).then(loadDashboard).catch(function (err) {
+                }).then(function () {
+                  notifyRealtime();
+                  return loadDashboard();
+                }).catch(function (err) {
                   alert(err.message);
                 }).then(function () { submitPay.disabled = false; });
               });
@@ -818,12 +864,32 @@
 
           renderConsultations();
           el("dashMain").hidden = false;
+          state.pendingSync = false;
         }).catch(function (err) {
           if (err.status === 401) {
             sessionStorage.removeItem(TOKEN_KEY);
             location.href = "login.html";
           }
         });
+      }
+
+      function checkRealtimeSync(force) {
+        if (!force && document.visibilityState === "hidden") return;
+        api("/api/customer/sync").then(function (res) {
+          if (!state.syncVersion) {
+            state.syncVersion = res.version;
+            return;
+          }
+          if (res.version !== state.syncVersion) {
+            state.syncVersion = res.version;
+            var listBox = el("consultationsList");
+            if (listBox && document.activeElement && listBox.contains(document.activeElement)) {
+              state.pendingSync = true;
+              return;
+            }
+            loadDashboard();
+          }
+        }).catch(function () {});
       }
 
       document.querySelectorAll(".dash-tab").forEach(function (tab) {
@@ -859,6 +925,7 @@
             plan: el("b-plan").value,
             paymentMethod: el("b-plan").value ? el("b-pay-method").value : "",
             paidAmount: el("b-plan").value && el("b-pay-method").value !== "Pay Later" ? Number(el("b-pay-amount").value || 0) : 0,
+            paymentAccount: el("b-plan").value && el("b-pay-method").value !== "Pay Later" ? el("b-pay-account").value.trim() : "",
             paymentRef: el("b-plan").value && el("b-pay-method").value !== "Pay Later" ? el("b-pay-ref").value.trim() : "",
             preferredDate: el("b-date").value,
             companySize: el("b-size").value,
@@ -867,6 +934,7 @@
         }).then(function (res) {
           el("bookForm").reset();
           syncBookBilling();
+          notifyRealtime();
           showStatus("bookStatus", res.message || "Request submitted!", false);
           return loadDashboard().then(function () { switchPanel("consultations"); });
         }).catch(function (err) {
@@ -891,6 +959,7 @@
         }).then(function (res) {
           state.customer = res.customer;
           populateProfile(res.customer);
+          notifyRealtime();
           showStatus("profileStatus", res.message || "Profile saved!", false);
         }).catch(function (err) {
           showStatus("profileStatus", err.message, true);
@@ -924,7 +993,21 @@
         });
       });
 
-      loadDashboard();
+      loadDashboard().then(function () { checkRealtimeSync(true); });
+      setInterval(function () { checkRealtimeSync(false); }, 2000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") checkRealtimeSync(true);
+      });
+      el("consultationsList").addEventListener("focusout", function () {
+        setTimeout(function () {
+          if (state.pendingSync && (!document.activeElement || !el("consultationsList").contains(document.activeElement))) {
+            loadDashboard();
+          }
+        }, 120);
+      });
+      if (rtChannel) {
+        rtChannel.addEventListener("message", function () { checkRealtimeSync(true); });
+      }
     })();
   </script>
 </body>

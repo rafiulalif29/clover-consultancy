@@ -60,6 +60,7 @@ from backend.validate import (
     validate_email,
     validate_login,
     validate_password_pair,
+    validate_payment_account,
 )
 
 
@@ -170,7 +171,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         body = _json_body()
         errors, data = validate_contact(body)
         if errors:
-            return jsonify({"ok": False, "errors": errors}), 400
+            first_error = next(iter(errors.values()))
+            return jsonify({"ok": False, "error": first_error, "errors": errors}), 400
         if body.get("website"):
             return jsonify({"ok": True, "message": "Thanks! Your message has been received."})
 
@@ -283,6 +285,12 @@ def create_app(test_config: dict | None = None) -> Flask:
         app.db.update_customer_password(g.current_customer["id"], hash_password(body["password"]))
         return jsonify({"ok": True, "message": "Password updated successfully."})
 
+    @app.get("/api/customer/sync")
+    @require_customer
+    def customer_sync():
+        c = g.current_customer
+        return jsonify({"ok": True, "version": app.db.get_customer_sync_version(c["id"], c["email"])})
+
     @app.get("/api/customer/dashboard")
     @require_customer
     def customer_dashboard():
@@ -349,7 +357,10 @@ def create_app(test_config: dict | None = None) -> Flask:
             return jsonify({"ok": False, "error": "Please enter a valid payment amount."}), 400
         payment_method = clean_str(body.get("paymentMethod"), 60)
         if not payment_method or payment_method.lower() == "pay later":
-            return jsonify({"ok": False, "error": "Please select a payment method (e.g. bKash, Nagad, Card, Bank Transfer)."}), 400
+            return jsonify({"ok": False, "error": "Please select a payment method (e.g. bKash, Nagad, Rocket, Card, Bank Transfer)."}), 400
+        payment_account, acct_err = validate_payment_account(payment_method, body.get("paymentAccount"))
+        if acct_err:
+            return jsonify({"ok": False, "error": acct_err}), 400
         payment_ref = clean_str(body.get("paymentRef"), 80)
 
         updated, err = app.db.record_customer_payment(
@@ -358,6 +369,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             customer_email=c["email"],
             amount=amount,
             payment_method=payment_method,
+            payment_account=payment_account,
             payment_ref=payment_ref,
         )
         if err:
@@ -398,6 +410,11 @@ def create_app(test_config: dict | None = None) -> Flask:
         return jsonify({"ok": True, "admin": g.current_admin})
 
     # ---- Admin Management API --------------------------------------------
+    @app.get("/api/admin/sync")
+    @require_admin
+    def admin_sync():
+        return jsonify({"ok": True, "version": app.db.get_admin_sync_version()})
+
     @app.get("/api/admin/stats")
     @require_admin
     def admin_stats():
@@ -445,11 +462,21 @@ def create_app(test_config: dict | None = None) -> Flask:
         if "paymentMethod" in body and body["paymentMethod"] is not None:
             payment_method = clean_str(body["paymentMethod"], 60)
 
+        payment_account = None
+        if "paymentAccount" in body and body["paymentAccount"] is not None:
+            raw_acct = clean_str(body["paymentAccount"], 60)
+            if raw_acct and payment_method:
+                payment_account, acct_err = validate_payment_account(payment_method, raw_acct)
+                if acct_err:
+                    return jsonify({"ok": False, "error": acct_err}), 400
+            else:
+                payment_account = raw_acct
+
         payment_ref = None
         if "paymentRef" in body and body["paymentRef"] is not None:
             payment_ref = clean_str(body["paymentRef"], 80)
 
-        if all(v is None for v in (status, admin_note, total_amount, paid_amount, payment_method, payment_ref)):
+        if all(v is None for v in (status, admin_note, total_amount, paid_amount, payment_method, payment_account, payment_ref)):
             return jsonify({"ok": False, "error": "Provide status, adminNote, or payment details to update."}), 400
 
         updated = app.db.update_message(
@@ -459,6 +486,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             total_amount=total_amount,
             paid_amount=paid_amount,
             payment_method=payment_method,
+            payment_account=payment_account,
             payment_ref=payment_ref,
         )
         if not updated:

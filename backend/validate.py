@@ -14,6 +14,31 @@ VALID_PAYMENT_METHODS = [
     "Cash",
     "Pay Later",
 ]
+MOBILE_WALLET_METHODS = {"bkash", "nagad", "rocket"}
+
+
+def validate_payment_account(payment_method: str, raw_account) -> tuple[str, str | None]:
+    """Validate mobile number for MFS wallets or card number (masked) for cards."""
+    method = (payment_method or "").strip()
+    m_low = method.lower()
+    val = clean_str(raw_account, 60)
+
+    if m_low in MOBILE_WALLET_METHODS:
+        compact = re.sub(r"[\s\-()]", "", val)
+        if not re.fullmatch(r"\+?\d{10,15}", compact):
+            return "", f"Please enter a valid mobile number for {method}."
+        return compact, None
+
+    if m_low.startswith("card"):
+        digits = re.sub(r"[\s\-]", "", val)
+        # Allow already-masked values when admin updates other fields
+        if val.startswith("Card •••• ") and len(val) >= 14:
+            return val, None
+        if not re.fullmatch(r"\d{13,19}", digits):
+            return "", "Please enter a valid 13–19 digit card number."
+        return f"Card •••• {digits[-4:]}", None
+
+    return val, None
 
 PLAN_PRICE_MAP = {
     "growth sprint": 1950.0,
@@ -129,8 +154,15 @@ def validate_contact(body, require_message: bool = False) -> tuple[dict[str, str
 
     payment_method = clean_str(b.get("paymentMethod"), 60)
     payment_ref = clean_str(b.get("paymentRef"), 80)
+    payment_account = ""
     if paid_amount > 0 and not payment_method:
         errors["paymentMethod"] = "Please select a payment method."
+    elif paid_amount > 0 and payment_method.lower() != "pay later":
+        payment_account, acct_err = validate_payment_account(payment_method, b.get("paymentAccount"))
+        if acct_err:
+            errors["paymentAccount"] = acct_err
+    else:
+        payment_account = clean_str(b.get("paymentAccount"), 60)
 
     data = {
         "title": clean_str(b.get("title"), 120),
@@ -146,6 +178,7 @@ def validate_contact(body, require_message: bool = False) -> tuple[dict[str, str
         "paidAmount": paid_amount,
         "paymentStatus": compute_payment_status(total_amount, paid_amount),
         "paymentMethod": payment_method,
+        "paymentAccount": payment_account,
         "paymentRef": payment_ref,
         "preferredDate": clean_str(b.get("preferredDate"), 40),
         "message": message,

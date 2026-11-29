@@ -390,6 +390,7 @@
         <span class="pill">Admin Panel</span>
       </div>
       <div class="admin-topbar__right">
+        <span class="live-pill" id="liveBadge" hidden title="Auto-updating in real time"><span class="live-dot"></span>Live</span>
         <div class="user-chip" id="userChip" hidden>
           <strong id="chipName"></strong>
           <span id="chipEmail"></span>
@@ -580,8 +581,14 @@
         customers: [],
         subscribers: [],
         posts: [],
-        admins: []
+        admins: [],
+        syncVersion: "",
+        pendingSync: false
       };
+      var rtChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("clover_realtime") : null;
+      function notifyRealtime() {
+        if (rtChannel) { try { rtChannel.postMessage({ type: "sync" }); } catch (_) {} }
+      }
 
       function el(id) { return document.getElementById(id); }
 
@@ -655,6 +662,7 @@
         el("dashView").hidden = !loggedIn;
         el("userChip").hidden = !loggedIn;
         el("logoutBtn").hidden = !loggedIn;
+        el("liveBadge").hidden = !loggedIn;
         if (loggedIn && state.admin) {
           el("chipName").textContent = state.admin.name;
           el("chipEmail").textContent = "(" + state.admin.email + ")";
@@ -705,7 +713,7 @@
           });
           select.addEventListener("change", function () {
             api("/api/admin/messages/" + m.id, { method: "PATCH", body: { status: select.value } })
-              .then(loadDashboard)
+              .then(function () { notifyRealtime(); return loadDashboard(); })
               .catch(function (e) { showDashErr(e.message); });
           });
 
@@ -714,7 +722,7 @@
           delBtn.addEventListener("click", function () {
             if (!confirm("Delete this message from " + m.email + "?")) return;
             api("/api/admin/messages/" + m.id, { method: "DELETE" })
-              .then(loadDashboard)
+              .then(function () { notifyRealtime(); return loadDashboard(); })
               .catch(function (e) { showDashErr(e.message); });
           });
 
@@ -740,7 +748,9 @@
           paySummary.appendChild(sPaid);
           paySummary.appendChild(sDue);
           if (m.paymentMethod) {
-            paySummary.appendChild(createNode("span", "", "Method: " + m.paymentMethod + (m.paymentRef ? " (" + m.paymentRef + ")" : "")));
+            var acctPart = m.paymentAccount ? " · " + m.paymentAccount : "";
+            var refPart = m.paymentRef ? " (Ref: " + m.paymentRef + ")" : "";
+            paySummary.appendChild(createNode("span", "", "Method: " + m.paymentMethod + acctPart + refPart));
           }
 
           var payEdit = createNode("div", "pay-admin-box");
@@ -765,6 +775,19 @@
             selMethod.appendChild(o);
           });
 
+          var inAcct = document.createElement("input");
+          inAcct.type = "text";
+          inAcct.value = m.paymentAccount || "";
+          inAcct.setAttribute("aria-label", "Mobile or card number");
+          function syncAcctHint() {
+            var v = selMethod.value.toLowerCase();
+            if (v === "bkash" || v === "nagad" || v === "rocket") inAcct.placeholder = "Mobile Number";
+            else if (v.indexOf("card") === 0) inAcct.placeholder = "Card Number";
+            else inAcct.placeholder = "Account / Number";
+          }
+          syncAcctHint();
+          selMethod.addEventListener("change", syncAcctHint);
+
           var inRef = document.createElement("input");
           inRef.type = "text"; inRef.placeholder = "TrxID / Ref";
           inRef.value = m.paymentRef || "";
@@ -779,9 +802,10 @@
                 totalAmount: Number(inTot.value || 0),
                 paidAmount: Number(inPaid.value || 0),
                 paymentMethod: selMethod.value,
+                paymentAccount: inAcct.value.trim(),
                 paymentRef: inRef.value.trim()
               }
-            }).then(loadDashboard)
+            }).then(function () { notifyRealtime(); return loadDashboard(); })
               .catch(function (e) { showDashErr(e.message); })
               .then(function () { savePayBtn.disabled = false; });
           });
@@ -791,6 +815,7 @@
           payEdit.appendChild(lPaid);
           payEdit.appendChild(inPaid);
           payEdit.appendChild(selMethod);
+          payEdit.appendChild(inAcct);
           payEdit.appendChild(inRef);
           payEdit.appendChild(savePayBtn);
 
@@ -804,7 +829,7 @@
           noteBtn.addEventListener("click", function () {
             noteBtn.disabled = true;
             api("/api/admin/messages/" + m.id, { method: "PATCH", body: { adminNote: noteInput.value.trim() } })
-              .then(loadDashboard)
+              .then(function () { notifyRealtime(); return loadDashboard(); })
               .catch(function (e) { showDashErr(e.message); })
               .then(function () { noteBtn.disabled = false; });
           });
@@ -972,6 +997,7 @@
           renderSubscribers();
           renderBlogPosts();
           renderAdmins();
+          state.pendingSync = false;
         }).catch(function (err) {
           if (err.status === 401) {
             setToken("");
@@ -982,6 +1008,26 @@
             showDashErr(err.message === "Failed to fetch" ? "Cannot reach the Python backend server." : err.message);
           }
         });
+      }
+
+      function checkRealtimeSync(force) {
+        if (!state.admin) return;
+        if (!force && document.visibilityState === "hidden") return;
+        api("/api/admin/sync").then(function (res) {
+          if (!state.syncVersion) {
+            state.syncVersion = res.version;
+            return;
+          }
+          if (res.version !== state.syncVersion) {
+            state.syncVersion = res.version;
+            var msgBox = el("messagesList");
+            if (msgBox && document.activeElement && msgBox.contains(document.activeElement)) {
+              state.pendingSync = true;
+              return;
+            }
+            loadDashboard();
+          }
+        }).catch(function () {});
       }
 
       // Wire UI events
@@ -1111,10 +1157,25 @@
       api("/api/admin/me").then(function (res) {
         state.admin = res.admin;
         showView(true);
-        return loadDashboard();
+        return loadDashboard().then(function () { checkRealtimeSync(true); });
       }).catch(function () {
         showView(false);
       });
+
+      setInterval(function () { checkRealtimeSync(false); }, 2000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") checkRealtimeSync(true);
+      });
+      el("messagesList").addEventListener("focusout", function () {
+        setTimeout(function () {
+          if (state.pendingSync && (!document.activeElement || !el("messagesList").contains(document.activeElement))) {
+            loadDashboard();
+          }
+        }, 120);
+      });
+      if (rtChannel) {
+        rtChannel.addEventListener("message", function () { checkRealtimeSync(true); });
+      }
     })();
   </script>
 </body>

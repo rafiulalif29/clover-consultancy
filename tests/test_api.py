@@ -217,10 +217,18 @@ class CloverApiTests(unittest.TestCase):
         self.assertEqual(created_item["dueAmount"], 4800.0)
         self.assertEqual(created_item["paymentStatus"], "unpaid")
 
-        # Customer pays partial amount via bKash
+        # bKash requires mobile number
+        no_mob = self.client.post(
+            f"/api/customer/consultations/{created_id}/pay",
+            json={"amount": 1800, "paymentMethod": "bKash"},
+        )
+        self.assertEqual(no_mob.status_code, 400)
+
+        # Customer pays partial amount via bKash with mobile number
+        sync_before = self.client.get("/api/customer/sync").get_json()["version"]
         partial_pay = self.client.post(
             f"/api/customer/consultations/{created_id}/pay",
-            json={"amount": 1800, "paymentMethod": "bKash", "paymentRef": "TRX1001"},
+            json={"amount": 1800, "paymentMethod": "bKash", "paymentAccount": "01712345678", "paymentRef": "TRX1001"},
         )
         self.assertEqual(partial_pay.status_code, 200)
         p_item = partial_pay.get_json()["item"]
@@ -228,14 +236,23 @@ class CloverApiTests(unittest.TestCase):
         self.assertEqual(p_item["dueAmount"], 3000.0)
         self.assertEqual(p_item["paymentStatus"], "partial")
         self.assertEqual(p_item["paymentMethod"], "bKash")
+        self.assertEqual(p_item["paymentAccount"], "01712345678")
         self.assertEqual(p_item["paymentRef"], "TRX1001")
+        self.assertNotEqual(self.client.get("/api/customer/sync").get_json()["version"], sync_before)
 
         # Overpayment rejected
         over_pay = self.client.post(
             f"/api/customer/consultations/{created_id}/pay",
-            json={"amount": 5000, "paymentMethod": "Nagad"},
+            json={"amount": 5000, "paymentMethod": "Nagad", "paymentAccount": "01812345678"},
         )
         self.assertEqual(over_pay.status_code, 400)
+
+        # Card payment requires valid card number and masks it
+        bad_card = self.client.post(
+            f"/api/customer/consultations/{created_id}/pay",
+            json={"amount": 3000, "paymentMethod": "Card (Visa/Mastercard)", "paymentAccount": "1234"},
+        )
+        self.assertEqual(bad_card.status_code, 400)
 
         # Dashboard shows both inquiries and accurate billing summary
         dash = self.client.get("/api/customer/dashboard").get_json()
@@ -248,11 +265,17 @@ class CloverApiTests(unittest.TestCase):
         # Customer settles remaining due via Card
         final_pay = self.client.post(
             f"/api/customer/consultations/{created_id}/pay",
-            json={"amount": 3000, "paymentMethod": "Card (Visa/Mastercard)", "paymentRef": "CARD77"},
+            json={
+                "amount": 3000,
+                "paymentMethod": "Card (Visa/Mastercard)",
+                "paymentAccount": "4242 4242 4242 4242",
+                "paymentRef": "CARD77",
+            },
         )
         self.assertEqual(final_pay.status_code, 200)
         self.assertEqual(final_pay.get_json()["item"]["paymentStatus"], "paid")
         self.assertEqual(final_pay.get_json()["item"]["dueAmount"], 0.0)
+        self.assertEqual(final_pay.get_json()["item"]["paymentAccount"], "Card •••• 4242")
 
         # Admin signs in, sees customer list, schedules consultation, and leaves advisor note
         admin_client = self.app.test_client()
@@ -264,6 +287,7 @@ class CloverApiTests(unittest.TestCase):
         self.assertEqual(len(custs), 1)
         self.assertEqual(custs[0]["email"], "sadia@client.test")
 
+        adm_sync_before = admin_client.get("/api/admin/sync").get_json()["version"]
         patch_res = admin_client.patch(
             f"/api/admin/messages/{created_id}",
             json={
@@ -277,6 +301,7 @@ class CloverApiTests(unittest.TestCase):
         self.assertEqual(patch_res.status_code, 200)
         self.assertEqual(patch_res.get_json()["item"]["dueAmount"], 200.0)
         self.assertEqual(patch_res.get_json()["item"]["paymentStatus"], "partial")
+        self.assertNotEqual(admin_client.get("/api/admin/sync").get_json()["version"], adm_sync_before)
 
         adm_stats = admin_client.get("/api/admin/stats").get_json()["stats"]
         self.assertEqual(adm_stats["billingTotal"], 5000.0)

@@ -361,11 +361,40 @@
     if (!box || !planSel) return;
     var methodSel = box.querySelector('select[name="paymentMethod"]');
     var paidInput = box.querySelector('input[name="paidAmount"]');
+    var acctWrap = box.querySelector("[data-pay-acct-wrap]");
+    var acctLabel = box.querySelector("[data-pay-acct-label]");
+    var acctInput = box.querySelector('input[name="paymentAccount"]');
     var refInput = box.querySelector('input[name="paymentRef"]');
     var totalEl = box.querySelector("[data-bill-total]");
     var paidEl = box.querySelector("[data-bill-paid]");
     var dueEl = box.querySelector("[data-bill-due]");
     var fieldsWrap = box.querySelector("[data-pay-fields]");
+
+    function syncAccountField(method, total, isPayLater) {
+      if (!acctWrap || !acctInput) return;
+      var mLow = (method || "").toLowerCase();
+      if (isPayLater || total <= 0) {
+        acctWrap.hidden = true;
+        acctInput.disabled = true;
+        acctInput.value = "";
+        return;
+      }
+      acctWrap.hidden = false;
+      acctInput.disabled = false;
+      if (mLow === "bkash" || mLow === "nagad" || mLow === "rocket") {
+        if (acctLabel) acctLabel.textContent = method + " Mobile Number*";
+        acctInput.type = "tel";
+        acctInput.placeholder = "01XXXXXXXXX";
+      } else if (mLow.indexOf("card") === 0) {
+        if (acctLabel) acctLabel.textContent = "Card Number*";
+        acctInput.type = "text";
+        acctInput.placeholder = "XXXX XXXX XXXX XXXX";
+      } else {
+        if (acctLabel) acctLabel.textContent = "Account / Note (optional)";
+        acctInput.type = "text";
+        acctInput.placeholder = "Optional account info";
+      }
+    }
 
     function sync() {
       var plan = planSel.value.trim();
@@ -391,6 +420,7 @@
         }
       }
       if (refInput) refInput.disabled = isPayLater || total <= 0;
+      syncAccountField(method, total, isPayLater);
 
       var paid = isPayLater ? 0 : Math.max(0, Math.min(total || 0, Number(paidInput && paidInput.value) || 0));
       var due = Math.max(0, total - paid);
@@ -484,8 +514,11 @@
             form.reset();
             var bp = form.querySelector("[data-billing-preview]");
             if (bp) bp.hidden = true;
+            if (typeof BroadcastChannel === "function") {
+              try { new BroadcastChannel("clover_realtime").postMessage({ type: "sync" }); } catch (_) {}
+            }
           }
-          else { show((r.body.errors && (r.body.errors.email || r.body.errors.paymentMethod || r.body.errors.paidAmount)) || r.body.error || "Sorry, something went wrong. Please try again.", true, false); }
+          else { show((r.body.errors && (r.body.errors.email || r.body.errors.paymentAccount || r.body.errors.paymentMethod || r.body.errors.paidAmount)) || r.body.error || "Sorry, something went wrong. Please try again.", true, false); }
         }).catch(function () {
           show("Couldn\u2019t reach the server. Start the backend server and try again.", true, false);
         }).then(function () { btn.disabled = false; btn.textContent = label; });
@@ -508,7 +541,12 @@
       if (!EMAIL_RE.test(email)) { say("Please enter a valid email address.", false); return; }
       postJSON("/api/newsletter", { email: email }).then(function (r) {
         say(r.body.message || (r.ok ? "Thanks for subscribing!" : "Please try again."), r.ok);
-        if (r.ok) input.value = "";
+        if (r.ok) {
+          input.value = "";
+          if (typeof BroadcastChannel === "function") {
+            try { new BroadcastChannel("clover_realtime").postMessage({ type: "sync" }); } catch (_) {}
+          }
+        }
       }).catch(function () { say("Couldn\u2019t reach the server. Is it running?", false); });
     });
   }

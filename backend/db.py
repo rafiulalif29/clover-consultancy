@@ -37,6 +37,7 @@ def _row_to_message(row: sqlite3.Row) -> dict:
         "dueAmount": due_amount,
         "paymentStatus": row["payment_status"] if "payment_status" in keys else compute_payment_status(total_amount, paid_amount),
         "paymentMethod": row["payment_method"] if "payment_method" in keys else "",
+        "paymentAccount": row["payment_account"] if "payment_account" in keys else "",
         "paymentRef": row["payment_ref"] if "payment_ref" in keys else "",
         "paidAt": row["paid_at"] if "paid_at" in keys else None,
         "preferredDate": row["preferred_date"],
@@ -181,6 +182,7 @@ class Database:
                     paid_amount REAL NOT NULL DEFAULT 0,
                     payment_status TEXT NOT NULL DEFAULT 'unpaid',
                     payment_method TEXT NOT NULL DEFAULT '',
+                    payment_account TEXT NOT NULL DEFAULT '',
                     payment_ref TEXT NOT NULL DEFAULT '',
                     paid_at TEXT,
                     preferred_date TEXT NOT NULL DEFAULT '',
@@ -251,6 +253,7 @@ class Database:
             self._ensure_column(conn, "messages", "paid_amount", "REAL NOT NULL DEFAULT 0")
             self._ensure_column(conn, "messages", "payment_status", "TEXT NOT NULL DEFAULT 'unpaid'")
             self._ensure_column(conn, "messages", "payment_method", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "messages", "payment_account", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "messages", "payment_ref", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "messages", "paid_at", "TEXT")
             self._ensure_column(conn, "messages", "preferred_date", "TEXT NOT NULL DEFAULT ''")
@@ -350,9 +353,9 @@ class Database:
                 INSERT INTO messages (
                     customer_id, title, name, email, phone, company, company_size,
                     location, interest, plan, total_amount, paid_amount, payment_status,
-                    payment_method, payment_ref, paid_at, preferred_date, message,
+                    payment_method, payment_account, payment_ref, paid_at, preferred_date, message,
                     status, admin_note, updated_at, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)
                 """,
                 (
                     resolved_cid,
@@ -369,6 +372,7 @@ class Database:
                     paid_amount,
                     payment_status,
                     data.get("paymentMethod", ""),
+                    data.get("paymentAccount", ""),
                     data.get("paymentRef", ""),
                     paid_at,
                     data.get("preferredDate", ""),
@@ -420,6 +424,7 @@ class Database:
         total_amount: float | None = None,
         paid_amount: float | None = None,
         payment_method: str | None = None,
+        payment_account: str | None = None,
         payment_ref: str | None = None,
     ) -> dict | None:
         with self._connect() as conn:
@@ -438,6 +443,9 @@ class Database:
             if payment_method is not None:
                 updates.append("payment_method = ?")
                 params.append(payment_method)
+            if payment_account is not None:
+                updates.append("payment_account = ?")
+                params.append(payment_account)
             if payment_ref is not None:
                 updates.append("payment_ref = ?")
                 params.append(payment_ref)
@@ -470,6 +478,7 @@ class Database:
         customer_email: str,
         amount: float,
         payment_method: str,
+        payment_account: str = "",
         payment_ref: str = "",
     ) -> tuple[dict | None, str | None]:
         with self._connect() as conn:
@@ -499,10 +508,10 @@ class Database:
                 """
                 UPDATE messages
                 SET paid_amount = ?, payment_status = ?, payment_method = ?,
-                    payment_ref = ?, paid_at = ?, updated_at = ?
+                    payment_account = ?, payment_ref = ?, paid_at = ?, updated_at = ?
                 WHERE id = ?
                 """,
-                (new_paid, new_status, payment_method, payment_ref, now, now, msg_id),
+                (new_paid, new_status, payment_method, payment_account, payment_ref, now, now, msg_id),
             )
             updated = conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone()
             return _row_to_message(updated), None
@@ -748,6 +757,36 @@ class Database:
             "billingPaid": billing_paid,
             "billingDue": billing_due,
         }
+
+    def get_admin_sync_version(self) -> str:
+        """Return a lightweight fingerprint representing current admin-visible DB state."""
+        with self._connect() as conn:
+            m = conn.execute(
+                "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(updated_at), ''), COALESCE(SUM(total_amount), 0), COALESCE(SUM(paid_amount), 0) FROM messages"
+            ).fetchone()
+            s = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM subscribers").fetchone()
+            c = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM customers").fetchone()
+            a = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM admins").fetchone()
+            b = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM blog_posts").fetchone()
+        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}|s:{s[0]}:{s[1]}|c:{c[0]}:{c[1]}|a:{a[0]}:{a[1]}|b:{b[0]}:{b[1]}"
+
+    def get_customer_sync_version(self, customer_id: int, customer_email: str) -> str:
+        """Return a lightweight fingerprint representing a customer's consultations and profile."""
+        with self._connect() as conn:
+            m = conn.execute(
+                """
+                SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(updated_at), ''),
+                       COALESCE(SUM(total_amount), 0), COALESCE(SUM(paid_amount), 0)
+                FROM messages WHERE customer_id = ? OR email = ?
+                """,
+                (customer_id, customer_email),
+            ).fetchone()
+            u = conn.execute(
+                "SELECT name, phone, company, company_size, location FROM customers WHERE id = ?",
+                (customer_id,),
+            ).fetchone()
+        prof = "|".join(u) if u else ""
+        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}|u:{prof}"
 
     # ---- Public CMS Content (Services, Case Studies, Blog) ----------------
     @staticmethod
