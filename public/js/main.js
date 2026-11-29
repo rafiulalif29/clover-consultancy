@@ -20,6 +20,7 @@
       { label: "Home", href: "index.html", page: "home" },
       { label: "About us", href: "about.html", page: "about" },
       { label: "Services", href: "services.html", page: "services" },
+      { label: "Pricing", href: "pricing.html", page: "pricing" },
       { label: "Case Studies", href: "case-studies.html", page: "case-studies" },
       { label: "Blog", href: "blog.html", page: "blog" }
     ]
@@ -294,22 +295,27 @@
     });
   }
 
-  function prefillServiceFromQuery() {
-    var svc = new URLSearchParams(location.search).get("service");
-    if (!svc) return;
-    var sel = document.querySelector('form[data-validate] select[name="interest"]');
+  function prefillSelectFromParam(paramName, selectName) {
+    var val = new URLSearchParams(location.search).get(paramName);
+    if (!val) return;
+    var sel = document.querySelector('form[data-validate] select[name="' + selectName + '"]');
     if (!sel) return;
     for (var i = 0; i < sel.options.length; i++) {
-      if (sel.options[i].text.toLowerCase() === svc.toLowerCase() || sel.options[i].value.toLowerCase() === svc.toLowerCase()) {
+      if (sel.options[i].text.toLowerCase() === val.toLowerCase() || sel.options[i].value.toLowerCase() === val.toLowerCase()) {
         sel.selectedIndex = i;
         return;
       }
     }
     var opt = document.createElement("option");
-    opt.value = svc;
-    opt.textContent = svc;
+    opt.value = val;
+    opt.textContent = val;
     opt.selected = true;
     sel.appendChild(opt);
+  }
+
+  function prefillServiceFromQuery() {
+    prefillSelectFromParam("service", "interest");
+    prefillSelectFromParam("plan", "plan");
   }
 
   function syncPortalNav() {
@@ -405,7 +411,7 @@
 
   function initReveal() {
     var targets = document.querySelectorAll(
-      ".section-head, .overview, .service-row, .case-card, .steps, .testi-grid, .blog-card, .bento, .brands, .feature-cards, .team-card, .contact-split, .info-row, .info-cards, .stat-tiles, .about-photos, .detail-hero-img, .sd-img, .post-layout, .sd-layout, .img-pair"
+      ".section-head, .overview, .service-row, .case-card, .steps, .testi-grid, .blog-card, .bento, .brands, .feature-cards, .team-card, .contact-split, .info-row, .info-cards, .stat-tiles, .about-photos, .detail-hero-img, .sd-img, .post-layout, .sd-layout, .img-pair, .pricing-grid"
     );
     targets.forEach(function (t) { t.classList.add("reveal"); });
     var all = document.querySelectorAll(".reveal");

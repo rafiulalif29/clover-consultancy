@@ -63,6 +63,7 @@ class CloverApiTests(unittest.TestCase):
 
         for path, snippet in [
             ("/", b"Clover Consultancy"),
+            ("/pricing.html", b"Transparent Plans Built For"),
             ("/login.html", b"Access Your Growth"),
             ("/dashboard.html", b"My Consultations"),
             ("/admin.html", b"Create Admin Account"),
@@ -94,6 +95,7 @@ class CloverApiTests(unittest.TestCase):
                 "companySize": "51-200 employees",
                 "location": "London",
                 "interest": "Digital Transformation",
+                "plan": "Scale Partner",
                 "message": "Need strategy support",
             },
         )
@@ -109,6 +111,7 @@ class CloverApiTests(unittest.TestCase):
         msgs = self.client.get("/api/admin/messages").get_json()["items"]
         self.assertEqual(len(msgs), 2)
         self.assertEqual(msgs[0]["name"], "Alan Turing")
+        self.assertEqual(msgs[0]["plan"], "Scale Partner")
         self.assertEqual(msgs[1]["name"], "Ada Lovelace")
 
     def test_newsletter_validation_and_deduplication(self):

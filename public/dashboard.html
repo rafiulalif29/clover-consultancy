@@ -351,6 +351,16 @@
                 <option>1,000+ employees</option>
               </select>
             </div>
+            <div class="field field--select field--full">
+              <label for="b-plan">Preferred Plan / Package</label>
+              <select id="b-plan" name="plan">
+                <option value="">Recommend a plan during consultation</option>
+                <option>Growth Sprint ($1,950/mo)</option>
+                <option>Scale Partner ($4,800/mo)</option>
+                <option>Enterprise Advisory ($9,500+/mo)</option>
+                <option>Custom Project Sprint</option>
+              </select>
+            </div>
             <div class="field field--full">
               <label for="b-message">Project Goals &amp; Challenges*</label>
               <textarea id="b-message" name="message" placeholder="Describe your current goals, timeline, and what you'd like help solving..." required></textarea>
@@ -550,6 +560,7 @@
 
           var meta = node("div", "item-card__meta");
           if (item.interest) meta.appendChild(node("span", "meta-pill", item.interest));
+          if (item.plan) meta.appendChild(node("span", "meta-pill", "Plan: " + item.plan));
           if (item.preferredDate) meta.appendChild(node("span", "meta-pill", "Preferred: " + item.preferredDate));
           if (item.company) meta.appendChild(node("span", "meta-pill", item.company));
           meta.appendChild(node("span", "", "Submitted " + fmtDate(item.createdAt)));
@@ -603,6 +614,7 @@
           body: {
             title: el("b-title").value.trim(),
             interest: el("b-interest").value,
+            plan: el("b-plan").value,
             preferredDate: el("b-date").value,
             companySize: el("b-size").value,
             message: el("b-message").value.trim()

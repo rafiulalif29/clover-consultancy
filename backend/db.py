@@ -26,6 +26,7 @@ def _row_to_message(row: sqlite3.Row) -> dict:
         "companySize": row["company_size"],
         "location": row["location"],
         "interest": row["interest"],
+        "plan": row["plan"] if "plan" in row.keys() else "",
         "preferredDate": row["preferred_date"],
         "message": row["message"],
         "status": row["status"],
@@ -163,6 +164,7 @@ class Database:
                     company_size TEXT NOT NULL DEFAULT '',
                     location TEXT NOT NULL DEFAULT '',
                     interest TEXT NOT NULL DEFAULT '',
+                    plan TEXT NOT NULL DEFAULT '',
                     preferred_date TEXT NOT NULL DEFAULT '',
                     message TEXT NOT NULL DEFAULT '',
                     status TEXT NOT NULL DEFAULT 'new',
@@ -226,6 +228,7 @@ class Database:
             # Migrate existing databases created before customer portal support
             self._ensure_column(conn, "messages", "customer_id", "INTEGER REFERENCES customers(id) ON DELETE SET NULL")
             self._ensure_column(conn, "messages", "title", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "messages", "plan", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "messages", "preferred_date", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "messages", "admin_note", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "messages", "updated_at", "TEXT")
@@ -318,9 +321,9 @@ class Database:
                 """
                 INSERT INTO messages (
                     customer_id, title, name, email, phone, company, company_size,
-                    location, interest, preferred_date, message, status, admin_note,
+                    location, interest, plan, preferred_date, message, status, admin_note,
                     updated_at, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)
                 """,
                 (
                     resolved_cid,
@@ -332,6 +335,7 @@ class Database:
                     data.get("companySize", ""),
                     data.get("location", ""),
                     data.get("interest", ""),
+                    data.get("plan", ""),
                     data.get("preferredDate", ""),
                     data.get("message", ""),
                     created_at,
@@ -363,9 +367,9 @@ class Database:
         if query:
             like = f"%{query.strip()}%"
             clauses.append(
-                "(title LIKE ? OR name LIKE ? OR email LIKE ? OR company LIKE ? OR message LIKE ? OR interest LIKE ?)"
+                "(title LIKE ? OR name LIKE ? OR email LIKE ? OR company LIKE ? OR message LIKE ? OR interest LIKE ? OR plan LIKE ?)"
             )
-            params.extend([like, like, like, like, like, like])
+            params.extend([like, like, like, like, like, like, like])
 
         where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
         sql = f"SELECT * FROM messages {where} ORDER BY id DESC"

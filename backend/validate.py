@@ -61,6 +61,7 @@ def validate_contact(body, require_message: bool = False) -> tuple[dict[str, str
         "companySize": clean_str(b.get("companySize"), 40),
         "location": clean_str(b.get("location"), 120),
         "interest": clean_str(b.get("interest"), 120),
+        "plan": clean_str(b.get("plan"), 80),
         "preferredDate": clean_str(b.get("preferredDate"), 40),
         "message": message,
     }

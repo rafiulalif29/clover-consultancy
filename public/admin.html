@@ -669,7 +669,7 @@
           var body = createNode("div", "item-card__body", m.message || "(No custom message)");
 
           var meta = createNode("div", "item-card__meta");
-          [m.interest, m.preferredDate ? "Preferred: " + m.preferredDate : "", m.company, m.companySize, m.phone, m.location].filter(Boolean).forEach(function (val) {
+          [m.interest, m.plan ? "Plan: " + m.plan : "", m.preferredDate ? "Preferred: " + m.preferredDate : "", m.company, m.companySize, m.phone, m.location].filter(Boolean).forEach(function (val) {
             meta.appendChild(createNode("span", "meta-pill", val));
           });
           meta.appendChild(createNode("span", "", "Received " + fmtDate(m.createdAt)));
