@@ -447,6 +447,42 @@ class CloverApiTests(unittest.TestCase):
         deleted = self.client.delete(f"/api/admin/blog/{post['id']}")
         self.assertEqual(deleted.status_code, 200)
 
+        # Admin manages pricing plans (create, modify, book with modified plan, delete)
+        plans = self.client.get("/api/content/plans").get_json()["items"]
+        self.assertEqual(len(plans), 3)
+
+        new_plan = self.client.post(
+            "/api/admin/plans",
+            json={
+                "name": "VIP Accelerator",
+                "badge": "New",
+                "description": "Dedicated executive growth coaching.",
+                "monthlyPrice": 3200,
+                "features": ["Weekly 1-on-1", "KPI Dashboard"],
+            },
+        )
+        self.assertEqual(new_plan.status_code, 201)
+        plan_item = new_plan.get_json()["item"]
+        self.assertEqual(plan_item["quarterlyPrice"], 2720.0)
+
+        mod_plan = self.client.patch(
+            f"/api/admin/plans/{plan_item['id']}",
+            json={"monthlyPrice": 3500, "badge": "Updated"},
+        )
+        self.assertEqual(mod_plan.status_code, 200)
+        self.assertEqual(mod_plan.get_json()["item"]["monthlyPrice"], 3500.0)
+
+        contact_new = self.client.post(
+            "/api/contact",
+            json={"name": "Nadia", "email": "nadia@example.com", "plan": "VIP Accelerator"},
+        )
+        self.assertEqual(contact_new.status_code, 201)
+        all_msgs = self.client.get("/api/admin/messages").get_json()["items"]
+        self.assertEqual(all_msgs[0]["totalAmount"], 3500.0)
+
+        del_plan = self.client.delete(f"/api/admin/plans/{plan_item['id']}")
+        self.assertEqual(del_plan.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

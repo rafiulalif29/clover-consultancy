@@ -554,6 +554,7 @@
         token: sessionStorage.getItem(TOKEN_KEY) || "",
         customer: null,
         consultations: [],
+        plans: [],
         syncVersion: "",
         pendingSync: false
       };
@@ -626,6 +627,13 @@
 
       function getPlanPrice(name) {
         var k = (name || "").trim().toLowerCase();
+        var isQ = k.indexOf("(quarterly)") !== -1;
+        for (var i = 0; i < state.plans.length; i++) {
+          var pname = (state.plans[i].name || "").trim().toLowerCase();
+          if (k === pname || k.indexOf(pname + " (") === 0) {
+            return isQ && state.plans[i].quarterlyPrice > 0 ? Number(state.plans[i].quarterlyPrice) : Number(state.plans[i].monthlyPrice || 0);
+          }
+        }
         if (k.indexOf("growth sprint (quarterly)") === 0) return 1650;
         if (k.indexOf("growth sprint") === 0) return 1950;
         if (k.indexOf("scale partner (quarterly)") === 0) return 4080;
@@ -633,6 +641,28 @@
         if (k.indexOf("enterprise advisory (quarterly)") === 0) return 8075;
         if (k.indexOf("enterprise advisory") === 0) return 9500;
         return 0;
+      }
+
+      function populateBookPlans(plans) {
+        var sel = el("b-plan");
+        if (!sel || !plans || !plans.length) return;
+        var prev = sel.value;
+        sel.textContent = "";
+        var def = document.createElement("option");
+        def.value = ""; def.textContent = "Select a package..";
+        sel.appendChild(def);
+        plans.forEach(function (pl) {
+          var o = document.createElement("option");
+          var suffix = pl.monthlyPrice > 0 ? " (" + fmtUSD(pl.monthlyPrice) + (pl.priceSuffix || "") + "/mo)" : "";
+          o.value = pl.name;
+          o.textContent = pl.name + suffix;
+          sel.appendChild(o);
+        });
+        var custom = document.createElement("option");
+        custom.value = "Custom Project Sprint"; custom.textContent = "Custom Project Sprint";
+        sel.appendChild(custom);
+        if (prev) sel.value = prev;
+        syncBookBilling();
       }
 
       function syncBookBilling() {
@@ -850,7 +880,15 @@
 
       function loadDashboard() {
         var q = "?status=" + encodeURIComponent(el("statusFilter").value) + "&q=" + encodeURIComponent(el("searchInput").value.trim());
-        return api("/api/customer/dashboard" + q).then(function (res) {
+        return Promise.all([
+          api("/api/customer/dashboard" + q),
+          api("/api/content/plans").catch(function () { return { items: [] }; })
+        ]).then(function (all) {
+          var res = all[0];
+          if (all[1] && all[1].items && all[1].items.length) {
+            state.plans = all[1].items;
+            populateBookPlans(state.plans);
+          }
           state.customer = res.customer;
           state.consultations = res.consultations;
           populateProfile(res.customer);

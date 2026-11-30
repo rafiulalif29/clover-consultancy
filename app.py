@@ -61,6 +61,7 @@ from backend.validate import (
     validate_login,
     validate_password_pair,
     validate_payment_account,
+    validate_pricing_plan,
 )
 
 
@@ -169,7 +170,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     @limiter.limit
     def submit_contact():
         body = _json_body()
-        errors, data = validate_contact(body)
+        errors, data = validate_contact(body, price_resolver=app.db.resolve_plan_amount)
         if errors:
             first_error = next(iter(errors.values()))
             return jsonify({"ok": False, "error": first_error, "errors": errors}), 400
@@ -328,7 +329,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         body.setdefault("companySize", c["companySize"])
         body.setdefault("location", c["location"])
 
-        errors, data = validate_contact(body, require_message=True, require_plan=True)
+        errors, data = validate_contact(body, require_message=True, require_plan=True, price_resolver=app.db.resolve_plan_amount)
         if errors:
             return jsonify({"ok": False, "error": next(iter(errors.values())), "errors": errors}), 400
         if not data["title"]:
@@ -567,7 +568,51 @@ def create_app(test_config: dict | None = None) -> Flask:
             return jsonify({"ok": False, "error": "Blog post not found."}), 404
         return jsonify({"ok": True})
 
+    # ---- Admin Pricing Plans CMS -----------------------------------------
+    @app.get("/api/admin/plans")
+    @require_admin
+    def admin_list_plans():
+        return jsonify({"ok": True, "items": app.db.list_pricing_plans(active_only=False)})
+
+    @app.post("/api/admin/plans")
+    @require_admin
+    def admin_create_plan():
+        body = _json_body()
+        errors, data = validate_pricing_plan(body, partial=False)
+        if errors:
+            return jsonify({"ok": False, "error": next(iter(errors.values())), "errors": errors}), 400
+        slug_base = re.sub(r"[^a-z0-9]+", "-", data["name"].lower()).strip("-") or "plan"
+        data["slug"] = f"{slug_base}-{int(datetime.now(timezone.utc).timestamp())}"
+        created = app.db.create_pricing_plan(data)
+        return jsonify({"ok": True, "item": created}), 201
+
+    @app.patch("/api/admin/plans/<int:plan_id>")
+    @require_admin
+    def admin_update_plan(plan_id: int):
+        body = _json_body()
+        errors, data = validate_pricing_plan(body, partial=True)
+        if errors:
+            return jsonify({"ok": False, "error": next(iter(errors.values())), "errors": errors}), 400
+        if not data:
+            return jsonify({"ok": False, "error": "Provide plan fields to update."}), 400
+        updated = app.db.update_pricing_plan(plan_id, data)
+        if not updated:
+            return jsonify({"ok": False, "error": "Pricing plan not found."}), 404
+        return jsonify({"ok": True, "item": updated})
+
+    @app.delete("/api/admin/plans/<int:plan_id>")
+    @require_admin
+    def admin_delete_plan(plan_id: int):
+        removed = app.db.delete_pricing_plan(plan_id)
+        if not removed:
+            return jsonify({"ok": False, "error": "Pricing plan not found."}), 404
+        return jsonify({"ok": True})
+
     # ---- Public CMS Content API -------------------------------------------
+    @app.get("/api/content/plans")
+    def content_plans():
+        return jsonify({"ok": True, "items": app.db.list_pricing_plans(active_only=True)})
+
     @app.get("/api/content/services")
     def content_services():
         return jsonify({"ok": True, "items": app.db.list_services()})

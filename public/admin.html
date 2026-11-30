@@ -490,6 +490,7 @@
           <button type="button" class="dash-tab is-active" data-panel="messages">Messages (<span id="tabMsgCount">0</span>)</button>
           <button type="button" class="dash-tab" data-panel="customers">Customers (<span id="tabCustCount">0</span>)</button>
           <button type="button" class="dash-tab" data-panel="subscribers">Subscribers (<span id="tabSubCount">0</span>)</button>
+          <button type="button" class="dash-tab" data-panel="plans">Plans CMS (<span id="tabPlanCount">0</span>)</button>
           <button type="button" class="dash-tab" data-panel="blog">Blog CMS (<span id="tabBlogCount">0</span>)</button>
           <button type="button" class="dash-tab" data-panel="admins">Admin Accounts (<span id="tabAdminCount">0</span>)</button>
         </div>
@@ -527,6 +528,57 @@
             <button class="btn btn--white" id="exportCsvBtn" type="button">Export CSV</button>
           </div>
           <div class="item-list" id="subscribersList"></div>
+        </div>
+
+        <!-- Plans CMS Panel -->
+        <div id="panelPlans" hidden>
+          <form class="item-card" id="planCreateForm" style="margin-bottom:16px;" novalidate>
+            <div class="item-card__title">Add New Pricing Plan</div>
+            <div class="form-grid" style="margin-top:6px;">
+              <div class="field">
+                <label for="pl-name">Plan Name*</label>
+                <input id="pl-name" type="text" placeholder="e.g., Growth Accelerator" required>
+              </div>
+              <div class="field">
+                <label for="pl-badge">Badge / Tag</label>
+                <input id="pl-badge" type="text" placeholder="e.g., Popular, Starter, New">
+              </div>
+              <div class="field">
+                <label for="pl-monthly">Monthly Price ($)*</label>
+                <input id="pl-monthly" type="number" min="0" step="0.01" placeholder="2500" required>
+              </div>
+              <div class="field">
+                <label for="pl-quarterly">Quarterly Price ($/mo)</label>
+                <input id="pl-quarterly" type="number" min="0" step="0.01" placeholder="Auto 15% off if blank">
+              </div>
+              <div class="field">
+                <label for="pl-suffix">Price Suffix</label>
+                <input id="pl-suffix" type="text" placeholder="Optional e.g. +">
+              </div>
+              <div class="field">
+                <label for="pl-order">Display Order</label>
+                <input id="pl-order" type="number" value="10">
+              </div>
+              <div class="field field--full">
+                <label for="pl-desc">Short Description*</label>
+                <input id="pl-desc" type="text" placeholder="Who this plan is built for..." required>
+              </div>
+              <div class="field field--full">
+                <label for="pl-features">Included Features (one per line)*</label>
+                <textarea id="pl-features" placeholder="Weekly strategy calls&#10;Dedicated advisor&#10;Client portal access" required></textarea>
+              </div>
+              <div class="field field--full" style="flex-direction:row;gap:18px;align-items:center;">
+                <label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer;">
+                  <input id="pl-featured" type="checkbox" style="width:auto;"> Highlight as Featured
+                </label>
+                <label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer;">
+                  <input id="pl-active" type="checkbox" checked style="width:auto;"> Active (Visible on Site)
+                </label>
+              </div>
+            </div>
+            <button class="btn btn--grad" type="submit" id="planSubmitBtn" style="justify-self:start;">Add Plan</button>
+          </form>
+          <div class="item-list" id="plansAdminList"></div>
         </div>
 
         <!-- Blog CMS Panel -->
@@ -582,6 +634,7 @@
         messages: [],
         customers: [],
         subscribers: [],
+        plans: [],
         posts: [],
         admins: [],
         syncVersion: "",
@@ -919,6 +972,118 @@
         });
       }
 
+      function renderPlans() {
+        var box = el("plansAdminList");
+        box.textContent = "";
+        if (!state.plans.length) {
+          box.appendChild(createNode("div", "empty-state", "No pricing plans yet."));
+          return;
+        }
+        state.plans.forEach(function (pl) {
+          var card = createNode("div", "item-card");
+          var top = createNode("div", "item-card__top");
+          var left = createNode("div");
+          left.appendChild(createNode("div", "item-card__title", pl.name + (pl.isActive ? "" : " (Hidden)")));
+          left.appendChild(createNode("div", "item-card__meta", "Monthly: " + fmtUSD(pl.monthlyPrice) + (pl.priceSuffix || "") + " · Quarterly: " + fmtUSD(pl.quarterlyPrice) + (pl.badge ? " · " + pl.badge : "")));
+
+          var delBtn = createNode("button", "btn-danger-link", "Delete");
+          delBtn.type = "button";
+          delBtn.addEventListener("click", function () {
+            if (!confirm("Delete plan '" + pl.name + "'?")) return;
+            api("/api/admin/plans/" + pl.id, { method: "DELETE" })
+              .then(function () { notifyRealtime(); return loadDashboard(); })
+              .catch(function (e) { showDashErr(e.message); });
+          });
+
+          top.appendChild(left);
+          top.appendChild(delBtn);
+
+          var grid = createNode("div", "form-grid");
+          function mkField(lbl, tag, val, type) {
+            var wrap = createNode("div", "field");
+            wrap.appendChild(createNode("label", "", lbl));
+            var inp = document.createElement(tag);
+            if (type) inp.type = type;
+            inp.value = val;
+            inp.style.border = "1px solid var(--line)";
+            inp.style.background = "#fff";
+            wrap.appendChild(inp);
+            return { wrap: wrap, inp: inp };
+          }
+          var fName = mkField("Plan Name", "input", pl.name || "", "text");
+          var fBadge = mkField("Badge", "input", pl.badge || "", "text");
+          var fMon = mkField("Monthly ($)", "input", String(pl.monthlyPrice || 0), "number");
+          fMon.inp.step = "0.01"; fMon.inp.min = "0";
+          var fQtr = mkField("Quarterly ($/mo)", "input", String(pl.quarterlyPrice || 0), "number");
+          fQtr.inp.step = "0.01"; fQtr.inp.min = "0";
+          var fSuf = mkField("Suffix (e.g. +)", "input", pl.priceSuffix || "", "text");
+          var fOrd = mkField("Order", "input", String(pl.sortOrder || 0), "number");
+          var fDesc = mkField("Description", "input", pl.description || "", "text");
+          fDesc.wrap.classList.add("field--full");
+          var fFeats = mkField("Features (one per line)", "textarea", (pl.features || []).join("\n"));
+          fFeats.wrap.classList.add("field--full");
+          fFeats.inp.style.minHeight = "88px";
+
+          var flags = createNode("div", "field field--full");
+          flags.style.flexDirection = "row";
+          flags.style.gap = "18px";
+          flags.style.alignItems = "center";
+
+          var chkFeat = document.createElement("input");
+          chkFeat.type = "checkbox"; chkFeat.checked = !!pl.isFeatured; chkFeat.style.width = "auto";
+          var lblFeat = createNode("label", "");
+          lblFeat.style.display = "inline-flex"; lblFeat.style.gap = "6px"; lblFeat.style.alignItems = "center";
+          lblFeat.appendChild(chkFeat); lblFeat.appendChild(document.createTextNode("Featured"));
+
+          var chkAct = document.createElement("input");
+          chkAct.type = "checkbox"; chkAct.checked = !!pl.isActive; chkAct.style.width = "auto";
+          var lblAct = createNode("label", "");
+          lblAct.style.display = "inline-flex"; lblAct.style.gap = "6px"; lblAct.style.alignItems = "center";
+          lblAct.appendChild(chkAct); lblAct.appendChild(document.createTextNode("Active"));
+
+          var saveBtn = createNode("button", "btn-note", "Save Plan Changes");
+          saveBtn.type = "button";
+          saveBtn.addEventListener("click", function () {
+            saveBtn.disabled = true;
+            api("/api/admin/plans/" + pl.id, {
+              method: "PATCH",
+              body: {
+                name: fName.inp.value.trim(),
+                badge: fBadge.inp.value.trim(),
+                monthlyPrice: Number(fMon.inp.value || 0),
+                quarterlyPrice: Number(fQtr.inp.value || 0),
+                priceSuffix: fSuf.inp.value.trim(),
+                sortOrder: Number(fOrd.inp.value || 0),
+                description: fDesc.inp.value.trim(),
+                features: fFeats.inp.value,
+                isFeatured: chkFeat.checked,
+                isActive: chkAct.checked
+              }
+            }).then(function () { notifyRealtime(); return loadDashboard(); })
+              .catch(function (e) { showDashErr(e.message); })
+              .then(function () { saveBtn.disabled = false; });
+          });
+
+          flags.appendChild(lblFeat);
+          flags.appendChild(lblAct);
+          flags.appendChild(saveBtn);
+
+          grid.appendChild(fName.wrap);
+          grid.appendChild(fBadge.wrap);
+          grid.appendChild(fMon.wrap);
+          grid.appendChild(fQtr.wrap);
+          grid.appendChild(fSuf.wrap);
+          grid.appendChild(fOrd.wrap);
+          grid.appendChild(fDesc.wrap);
+          grid.appendChild(fFeats.wrap);
+          grid.appendChild(flags);
+
+          card.appendChild(top);
+          card.appendChild(grid);
+          box.appendChild(card);
+        });
+      }
+
       function renderBlogPosts() {
         var box = el("blogAdminList");
         box.textContent = "";
@@ -983,6 +1148,7 @@
           api("/api/admin/messages" + msgQuery),
           api("/api/admin/customers" + custQuery),
           api("/api/admin/subscribers" + subQuery),
+          api("/api/admin/plans"),
           api("/api/content/blog"),
           api("/api/admin/admins")
         ]).then(function (res) {
@@ -990,8 +1156,9 @@
           state.messages = res[1].items;
           state.customers = res[2].items;
           state.subscribers = res[3].items;
-          state.posts = res[4].items;
-          state.admins = res[5].items;
+          state.plans = res[4].items;
+          state.posts = res[5].items;
+          state.admins = res[6].items;
 
           el("statTotal").textContent = stats.messagesTotal;
           el("statNew").textContent = stats.messagesNew;
@@ -1004,12 +1171,14 @@
           el("tabMsgCount").textContent = state.messages.length;
           el("tabCustCount").textContent = state.customers.length;
           el("tabSubCount").textContent = state.subscribers.length;
+          el("tabPlanCount").textContent = state.plans.length;
           el("tabBlogCount").textContent = state.posts.length;
           el("tabAdminCount").textContent = state.admins.length;
 
           renderMessages();
           renderCustomers();
           renderSubscribers();
+          renderPlans();
           renderBlogPosts();
           renderAdmins();
           state.pendingSync = false;
@@ -1036,7 +1205,9 @@
           if (res.version !== state.syncVersion) {
             state.syncVersion = res.version;
             var msgBox = el("messagesList");
-            if (msgBox && document.activeElement && msgBox.contains(document.activeElement)) {
+            var planBox = el("plansAdminList");
+            var active = document.activeElement;
+            if (active && ((msgBox && msgBox.contains(active)) || (planBox && planBox.contains(active)))) {
               state.pendingSync = true;
               return;
             }
@@ -1121,9 +1292,40 @@
           el("panelMessages").hidden = target !== "messages";
           el("panelCustomers").hidden = target !== "customers";
           el("panelSubscribers").hidden = target !== "subscribers";
+          el("panelPlans").hidden = target !== "plans";
           el("panelBlog").hidden = target !== "blog";
           el("panelAdmins").hidden = target !== "admins";
         });
+      });
+
+      el("planCreateForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        showDashErr("");
+        var btn = el("planSubmitBtn");
+        btn.disabled = true;
+        api("/api/admin/plans", {
+          method: "POST",
+          body: {
+            name: el("pl-name").value.trim(),
+            badge: el("pl-badge").value.trim(),
+            monthlyPrice: Number(el("pl-monthly").value || 0),
+            quarterlyPrice: el("pl-quarterly").value !== "" ? Number(el("pl-quarterly").value) : "",
+            priceSuffix: el("pl-suffix").value.trim(),
+            sortOrder: Number(el("pl-order").value || 10),
+            description: el("pl-desc").value.trim(),
+            features: el("pl-features").value,
+            isFeatured: el("pl-featured").checked,
+            isActive: el("pl-active").checked
+          }
+        }).then(function () {
+          el("planCreateForm").reset();
+          el("pl-active").checked = true;
+          el("pl-order").value = "10";
+          notifyRealtime();
+          return loadDashboard();
+        }).catch(function (err) {
+          showDashErr(err.message);
+        }).then(function () { btn.disabled = false; });
       });
 
       el("blogCreateForm").addEventListener("submit", function (e) {
@@ -1184,6 +1386,13 @@
       el("messagesList").addEventListener("focusout", function () {
         setTimeout(function () {
           if (state.pendingSync && (!document.activeElement || !el("messagesList").contains(document.activeElement))) {
+            loadDashboard();
+          }
+        }, 120);
+      });
+      el("plansAdminList").addEventListener("focusout", function () {
+        setTimeout(function () {
+          if (state.pendingSync && (!document.activeElement || !el("plansAdminList").contains(document.activeElement))) {
             loadDashboard();
           }
         }, 120);

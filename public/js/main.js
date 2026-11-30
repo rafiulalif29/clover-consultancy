@@ -337,9 +337,18 @@
     "Cash"
   ];
 
+  var livePlans = [];
+
   function planPrice(name) {
     var key = (name || "").trim().toLowerCase();
     if (!key) return 0;
+    var isQ = key.indexOf("(quarterly)") !== -1;
+    for (var i = 0; i < livePlans.length; i++) {
+      var pname = (livePlans[i].name || "").trim().toLowerCase();
+      if (key === pname || key.indexOf(pname + " (") === 0) {
+        return isQ && livePlans[i].quarterlyPrice > 0 ? Number(livePlans[i].quarterlyPrice) : Number(livePlans[i].monthlyPrice || 0);
+      }
+    }
     if (Object.prototype.hasOwnProperty.call(PLAN_PRICES, key)) return PLAN_PRICES[key];
     if (key.indexOf("growth sprint (quarterly)") === 0) return 1650;
     if (key.indexOf("growth sprint") === 0) return 1950;
@@ -353,6 +362,122 @@
   function formatUSD(val) {
     var n = Number(val || 0);
     return "$" + n.toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  }
+
+  function populatePlanSelect(sel, plans) {
+    if (!sel || !plans || !plans.length) return;
+    var currentVal = sel.value;
+    var firstOpt = sel.options[0] ? sel.options[0].cloneNode(true) : null;
+    sel.textContent = "";
+    if (firstOpt) sel.appendChild(firstOpt);
+    plans.forEach(function (pl) {
+      var o = document.createElement("option");
+      var priceTxt = pl.monthlyPrice > 0 ? " (" + formatUSD(pl.monthlyPrice) + (pl.priceSuffix || "") + "/mo)" : "";
+      o.value = pl.name;
+      o.textContent = pl.name + priceTxt;
+      sel.appendChild(o);
+    });
+    var custom = document.createElement("option");
+    custom.value = "Custom Project Sprint";
+    custom.textContent = "Custom Project Sprint";
+    sel.appendChild(custom);
+    if (currentVal) {
+      var targetLow = currentVal.toLowerCase();
+      for (var i = 0; i < sel.options.length; i++) {
+        var ov = sel.options[i].value.toLowerCase();
+        var ot = sel.options[i].text.toLowerCase();
+        if (ov === targetLow || ot === targetLow || targetLow.indexOf(ov + " (") === 0) {
+          sel.selectedIndex = i;
+          return;
+        }
+      }
+      var extra = document.createElement("option");
+      extra.value = currentVal;
+      extra.textContent = currentVal;
+      extra.selected = true;
+      sel.appendChild(extra);
+    }
+  }
+
+  function renderPricingCards(grid, plans, mode) {
+    if (!grid || !plans || !plans.length) return;
+    var isQ = mode === "quarterly";
+    grid.textContent = "";
+    plans.forEach(function (pl) {
+      var art = document.createElement("article");
+      art.className = "pricing-card" + (pl.isFeatured ? " pricing-card--featured" : "");
+
+      var head = document.createElement("div");
+      head.className = "pricing-card__head";
+      var h3 = document.createElement("h3");
+      h3.textContent = pl.name;
+      head.appendChild(h3);
+      if (pl.badge) {
+        var badge = document.createElement("span");
+        badge.className = pl.isFeatured ? "pricing-badge" : "tag";
+        badge.textContent = pl.badge;
+        head.appendChild(badge);
+      }
+
+      var desc = document.createElement("p");
+      desc.className = "pricing-card__desc";
+      desc.textContent = pl.description;
+
+      var priceWrap = document.createElement("div");
+      priceWrap.className = "pricing-price";
+      var strong = document.createElement("strong");
+      var amt = isQ && pl.quarterlyPrice > 0 ? pl.quarterlyPrice : pl.monthlyPrice;
+      strong.textContent = amt > 0 ? formatUSD(amt) + (pl.priceSuffix || "") : "Custom";
+      var unit = document.createElement("span");
+      unit.textContent = amt > 0 ? (isQ ? "/ month (billed quarterly)" : "/ month") : "tailored scope";
+      priceWrap.appendChild(strong);
+      priceWrap.appendChild(unit);
+
+      var ul = document.createElement("ul");
+      ul.className = "check-list";
+      (pl.features || []).forEach(function (f) {
+        var li = document.createElement("li");
+        var ico = document.createElement("span");
+        ico.className = "ico";
+        ico.innerHTML = icon("check");
+        li.appendChild(ico);
+        li.appendChild(document.createTextNode(f));
+        ul.appendChild(li);
+      });
+
+      var foot = document.createElement("div");
+      foot.className = "pricing-card__foot";
+      var cta = document.createElement("a");
+      cta.className = "btn btn--lg " + (pl.isFeatured ? "btn--grad" : (pl.priceSuffix === "+" ? "btn--dark" : "btn--white"));
+      cta.href = "contact.html?plan=" + encodeURIComponent(pl.name + (mode ? (isQ ? " (Quarterly)" : " (Monthly)") : ""));
+      cta.textContent = (pl.isFeatured ? "Start " : "Choose ") + pl.name + " ";
+      cta.insertAdjacentHTML("beforeend", icon(pl.isFeatured ? "cursor" : "arrow-up-right"));
+      foot.appendChild(cta);
+
+      art.appendChild(head);
+      art.appendChild(desc);
+      art.appendChild(priceWrap);
+      art.appendChild(ul);
+      art.appendChild(foot);
+      grid.appendChild(art);
+    });
+  }
+
+  function loadPlansCatalog() {
+    return fetch(API_BASE + "/api/content/plans")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        if (!res || !res.items) return [];
+        livePlans = res.items;
+        window.Clover.plans = livePlans;
+        document.querySelectorAll("select[data-dynamic-plans]").forEach(function (sel) {
+          populatePlanSelect(sel, livePlans);
+          prefillSelectFromParam("plan", "plan");
+          sel.dispatchEvent(new Event("change"));
+        });
+        return livePlans;
+      })
+      .catch(function () { return []; });
   }
 
   function initPlanBillingWidget(form) {
@@ -570,7 +695,10 @@
     hydrateIcons: hydrateIcons,
     planPrice: planPrice,
     formatUSD: formatUSD,
-    paymentMethods: PAYMENT_METHODS
+    paymentMethods: PAYMENT_METHODS,
+    plans: livePlans,
+    loadPlansCatalog: loadPlansCatalog,
+    renderPricingCards: renderPricingCards
   };
 
   function init() {
@@ -583,6 +711,7 @@
     initForms();
     initNewsletter();
     initReveal();
+    loadPlansCatalog();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

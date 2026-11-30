@@ -125,7 +125,12 @@ def validate_password_pair(body: dict) -> dict[str, str]:
     return errors
 
 
-def validate_contact(body, require_message: bool = False, require_plan: bool = False) -> tuple[dict[str, str], dict[str, str]]:
+def validate_contact(
+    body,
+    require_message: bool = False,
+    require_plan: bool = False,
+    price_resolver=None,
+) -> tuple[dict[str, str], dict[str, str]]:
     """Validate contact form or customer consultation booking payload."""
     b = body if isinstance(body, dict) else {}
     errors: dict[str, str] = {}
@@ -146,7 +151,7 @@ def validate_contact(body, require_message: bool = False, require_plan: bool = F
     plan = clean_str(b.get("plan"), 80)
     if require_plan and not plan:
         errors["plan"] = "Please select a consultation package."
-    total_amount = resolve_plan_price(plan)
+    total_amount = price_resolver(plan) if price_resolver else resolve_plan_price(plan)
     paid_amount = parse_amount(b.get("paidAmount"), 0.0)
     if paid_amount is None:
         errors["paidAmount"] = "Paid amount must be a valid non-negative number."
@@ -249,3 +254,74 @@ def validate_customer_profile(body) -> tuple[dict[str, str], dict[str, str]]:
         "companySize": clean_str(b.get("companySize"), 40),
         "location": clean_str(b.get("location"), 120),
     }
+
+
+def validate_pricing_plan(body, partial: bool = False) -> tuple[dict[str, str], dict]:
+    """Validate create or update payload for a consulting pricing plan."""
+    b = body if isinstance(body, dict) else {}
+    errors: dict[str, str] = {}
+    data: dict = {}
+
+    if not partial or "name" in b:
+        name = clean_str(b.get("name"), 80)
+        if len(name) < 2:
+            errors["name"] = "Plan name must be at least 2 characters."
+        else:
+            data["name"] = name
+
+    if not partial or "badge" in b:
+        data["badge"] = clean_str(b.get("badge"), 40)
+
+    if not partial or "description" in b:
+        desc = clean_str(b.get("description"), 400)
+        if not partial and len(desc) < 5:
+            errors["description"] = "Please provide a brief plan description."
+        else:
+            data["description"] = desc
+
+    if not partial or "monthlyPrice" in b:
+        mp = parse_amount(b.get("monthlyPrice"), 0.0)
+        if mp is None:
+            errors["monthlyPrice"] = "Monthly price must be a valid non-negative number."
+        else:
+            data["monthlyPrice"] = mp
+
+    if not partial or "quarterlyPrice" in b:
+        qp = parse_amount(b.get("quarterlyPrice"), None)
+        if qp is None and ("quarterlyPrice" in b and b.get("quarterlyPrice") not in (None, "")):
+            errors["quarterlyPrice"] = "Quarterly price must be a valid non-negative number."
+        elif qp is not None:
+            data["quarterlyPrice"] = qp
+        elif not partial:
+            mp_val = data.get("monthlyPrice", 0.0)
+            data["quarterlyPrice"] = round(mp_val * 0.85, 2) if mp_val > 0 else 0.0
+
+    if not partial or "priceSuffix" in b:
+        data["priceSuffix"] = clean_str(b.get("priceSuffix"), 12)
+
+    if not partial or "features" in b:
+        raw_feats = b.get("features")
+        if isinstance(raw_feats, str):
+            feats = [clean_str(line, 160) for line in raw_feats.splitlines() if clean_str(line, 160)]
+        elif isinstance(raw_feats, list):
+            feats = [clean_str(item, 160) for item in raw_feats if clean_str(item, 160)]
+        else:
+            feats = []
+        if not partial and not feats:
+            errors["features"] = "Please add at least one feature bullet."
+        else:
+            data["features"] = feats
+
+    if not partial or "isFeatured" in b:
+        data["isFeatured"] = bool(b.get("isFeatured"))
+    if not partial or "isActive" in b:
+        data["isActive"] = True if ("isActive" not in b and not partial) else bool(b.get("isActive"))
+    if "sortOrder" in b:
+        try:
+            data["sortOrder"] = int(b["sortOrder"])
+        except (TypeError, ValueError):
+            data["sortOrder"] = 0
+    elif not partial:
+        data["sortOrder"] = 10
+
+    return errors, data

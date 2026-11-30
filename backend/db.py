@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 import sqlite3
 
-from backend.seed_content import BLOG_POSTS_SEED, CASE_STUDIES_SEED, SERVICES_SEED
-from backend.validate import compute_payment_status
+from backend.seed_content import BLOG_POSTS_SEED, CASE_STUDIES_SEED, PRICING_PLANS_SEED, SERVICES_SEED
+from backend.validate import compute_payment_status, resolve_plan_price
 
 
 def utc_now_iso() -> str:
@@ -243,6 +243,23 @@ class Database:
                     body TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS pricing_plans (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    slug TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    badge TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    monthly_price REAL NOT NULL DEFAULT 0,
+                    quarterly_price REAL NOT NULL DEFAULT 0,
+                    price_suffix TEXT NOT NULL DEFAULT '',
+                    features_json TEXT NOT NULL DEFAULT '[]',
+                    is_featured INTEGER NOT NULL DEFAULT 0,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
             # Migrate existing databases created before customer portal support
@@ -332,6 +349,34 @@ class Database:
                         b["image"],
                         b["body"],
                         created,
+                    ),
+                )
+
+        if conn.execute("SELECT COUNT(*) FROM pricing_plans").fetchone()[0] == 0:
+            now = utc_now_iso()
+            for p in PRICING_PLANS_SEED:
+                conn.execute(
+                    """
+                    INSERT INTO pricing_plans (
+                        slug, name, badge, description, monthly_price, quarterly_price,
+                        price_suffix, features_json, is_featured, is_active, sort_order,
+                        updated_at, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        p["slug"],
+                        p["name"],
+                        p["badge"],
+                        p["description"],
+                        p["monthly_price"],
+                        p["quarterly_price"],
+                        p["price_suffix"],
+                        json.dumps(p["features"]),
+                        1 if p["is_featured"] else 0,
+                        1 if p["is_active"] else 0,
+                        p["sort_order"],
+                        now,
+                        now,
                     ),
                 )
 
@@ -776,7 +821,8 @@ class Database:
             c = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM customers").fetchone()
             a = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM admins").fetchone()
             b = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM blog_posts").fetchone()
-        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}:{m[5]}|s:{s[0]}:{s[1]}|c:{c[0]}:{c[1]}|a:{a[0]}:{a[1]}|b:{b[0]}:{b[1]}"
+            p = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(updated_at), '') FROM pricing_plans").fetchone()
+        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}:{m[5]}|s:{s[0]}:{s[1]}|c:{c[0]}:{c[1]}|a:{a[0]}:{a[1]}|b:{b[0]}:{b[1]}|p:{p[0]}:{p[1]}:{p[2]}"
 
     def get_customer_sync_version(self, customer_id: int, customer_email: str) -> str:
         """Return a lightweight fingerprint representing a customer's consultations and profile."""
@@ -794,8 +840,9 @@ class Database:
                 "SELECT name, phone, company, company_size, location FROM customers WHERE id = ?",
                 (customer_id,),
             ).fetchone()
+            p = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(updated_at), '') FROM pricing_plans").fetchone()
         prof = "|".join(u) if u else ""
-        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}:{m[5]}|u:{prof}"
+        return f"m:{m[0]}:{m[1]}:{m[2]}:{m[3]}:{m[4]}:{m[5]}|u:{prof}|p:{p[0]}:{p[1]}:{p[2]}"
 
     # ---- Public CMS Content (Services, Case Studies, Blog) ----------------
     @staticmethod
@@ -926,4 +973,120 @@ class Database:
     def delete_blog_post(self, post_id: int) -> bool:
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM blog_posts WHERE id = ?", (post_id,))
+            return cur.rowcount > 0
+
+    # ---- Pricing Plans CMS ------------------------------------------------
+    @staticmethod
+    def _row_to_pricing_plan(row: sqlite3.Row) -> dict:
+        return {
+            "id": row["id"],
+            "slug": row["slug"],
+            "name": row["name"],
+            "badge": row["badge"],
+            "description": row["description"],
+            "monthlyPrice": round(float(row["monthly_price"] or 0.0), 2),
+            "quarterlyPrice": round(float(row["quarterly_price"] or 0.0), 2),
+            "priceSuffix": row["price_suffix"],
+            "features": json.loads(row["features_json"] or "[]"),
+            "isFeatured": bool(row["is_featured"]),
+            "isActive": bool(row["is_active"]),
+            "sortOrder": row["sort_order"],
+            "updatedAt": row["updated_at"],
+            "createdAt": row["created_at"],
+        }
+
+    def list_pricing_plans(self, active_only: bool = True) -> list[dict]:
+        where = "WHERE is_active = 1" if active_only else ""
+        with self._connect() as conn:
+            rows = conn.execute(f"SELECT * FROM pricing_plans {where} ORDER BY sort_order ASC, id ASC").fetchall()
+            return [self._row_to_pricing_plan(r) for r in rows]
+
+    def resolve_plan_amount(self, plan_name: str) -> float:
+        key = (plan_name or "").strip().lower()
+        if not key:
+            return 0.0
+        is_quarterly = "(quarterly)" in key
+        with self._connect() as conn:
+            rows = conn.execute("SELECT name, monthly_price, quarterly_price FROM pricing_plans ORDER BY sort_order ASC, id ASC").fetchall()
+        for r in rows:
+            pname = (r["name"] or "").strip().lower()
+            if key == pname or key.startswith(pname + " ("):
+                if is_quarterly and float(r["quarterly_price"] or 0.0) > 0:
+                    return round(float(r["quarterly_price"]), 2)
+                return round(float(r["monthly_price"] or 0.0), 2)
+        return resolve_plan_price(plan_name)
+
+    def create_pricing_plan(self, data: dict) -> dict:
+        now = utc_now_iso()
+        with self._connect() as conn:
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO pricing_plans (
+                        slug, name, badge, description, monthly_price, quarterly_price,
+                        price_suffix, features_json, is_featured, is_active, sort_order,
+                        updated_at, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        data["slug"],
+                        data["name"],
+                        data.get("badge", ""),
+                        data.get("description", ""),
+                        data.get("monthlyPrice", 0.0),
+                        data.get("quarterlyPrice", 0.0),
+                        data.get("priceSuffix", ""),
+                        json.dumps(data.get("features", [])),
+                        1 if data.get("isFeatured") else 0,
+                        1 if data.get("isActive", True) else 0,
+                        data.get("sortOrder", 10),
+                        now,
+                        now,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("A pricing plan with this slug already exists.") from exc
+            row = conn.execute("SELECT * FROM pricing_plans WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return self._row_to_pricing_plan(row)
+
+    def update_pricing_plan(self, plan_id: int, data: dict) -> dict | None:
+        col_map = {
+            "name": "name",
+            "badge": "badge",
+            "description": "description",
+            "monthlyPrice": "monthly_price",
+            "quarterlyPrice": "quarterly_price",
+            "priceSuffix": "price_suffix",
+            "sortOrder": "sort_order",
+        }
+        updates = []
+        params: list = []
+        for key, col in col_map.items():
+            if key in data:
+                updates.append(f"{col} = ?")
+                params.append(data[key])
+        if "features" in data:
+            updates.append("features_json = ?")
+            params.append(json.dumps(data["features"]))
+        if "isFeatured" in data:
+            updates.append("is_featured = ?")
+            params.append(1 if data["isFeatured"] else 0)
+        if "isActive" in data:
+            updates.append("is_active = ?")
+            params.append(1 if data["isActive"] else 0)
+        if not updates:
+            return None
+        updates.append("updated_at = ?")
+        params.append(utc_now_iso())
+        params.append(plan_id)
+        with self._connect() as conn:
+            cur = conn.execute(f"UPDATE pricing_plans SET {', '.join(updates)} WHERE id = ?", params)
+            if cur.rowcount == 0:
+                return None
+            row = conn.execute("SELECT * FROM pricing_plans WHERE id = ?", (plan_id,)).fetchone()
+            return self._row_to_pricing_plan(row)
+
+    def delete_pricing_plan(self, plan_id: int) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM pricing_plans WHERE id = ?", (plan_id,))
             return cur.rowcount > 0

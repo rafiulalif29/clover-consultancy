@@ -238,7 +238,7 @@
           <h2>Transparent Plans Built For<em>Measurable Growth</em></h2>
           <p>Choose a focused strategy sprint, a hands-on monthly growth retainer, or a custom enterprise advisory pod tailored to your stage.</p>
         </div>
-        <div class="pricing-grid">
+        <div class="pricing-grid" id="homePricingGrid">
           <article class="pricing-card">
             <div class="pricing-card__head">
               <h3>Growth Sprint</h3>
@@ -375,5 +375,15 @@
 
   <div data-component="footer"></div>
   <script src="js/main.js"></script>
+  <script>
+    (function () {
+      var grid = document.getElementById("homePricingGrid");
+      if (grid && window.Clover && window.Clover.loadPlansCatalog) {
+        window.Clover.loadPlansCatalog().then(function (items) {
+          if (items && items.length) window.Clover.renderPricingCards(grid, items, "");
+        });
+      }
+    })();
+  </script>
 </body>
 </html>

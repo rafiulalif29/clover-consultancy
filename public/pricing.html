@@ -32,7 +32,7 @@
           </div>
         </div>
 
-        <div class="pricing-grid">
+        <div class="pricing-grid" id="pricingGrid">
           <article class="pricing-card">
             <div class="pricing-card__head">
               <h3>Growth Sprint</h3>
@@ -149,15 +149,22 @@
   <script src="js/main.js"></script>
   <script>
     (function () {
+      var grid = document.getElementById("pricingGrid");
       var btns = document.querySelectorAll("[data-billing]");
-      var prices = document.querySelectorAll("[data-price-monthly]");
-      var units = document.querySelectorAll("[data-unit-monthly]");
-      var links = document.querySelectorAll("[data-plan-link]");
+      var mode = "monthly";
 
-      function setMode(mode) {
+      function setMode(nextMode) {
+        mode = nextMode;
         btns.forEach(function (b) {
           b.classList.toggle("is-active", b.getAttribute("data-billing") === mode);
         });
+        if (window.Clover && window.Clover.plans && window.Clover.plans.length) {
+          window.Clover.renderPricingCards(grid, window.Clover.plans, mode);
+          return;
+        }
+        var prices = document.querySelectorAll("[data-price-monthly]");
+        var units = document.querySelectorAll("[data-unit-monthly]");
+        var links = document.querySelectorAll("[data-plan-link]");
         prices.forEach(function (p) {
           p.textContent = p.getAttribute(mode === "quarterly" ? "data-price-quarterly" : "data-price-monthly");
         });
@@ -176,6 +183,12 @@
           setMode(b.getAttribute("data-billing"));
         });
       });
+
+      if (window.Clover && window.Clover.loadPlansCatalog) {
+        window.Clover.loadPlansCatalog().then(function (items) {
+          if (items && items.length) window.Clover.renderPricingCards(grid, items, mode);
+        });
+      }
     })();
   </script>
 </body>
